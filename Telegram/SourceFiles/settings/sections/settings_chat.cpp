@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
+#include "senta/senta_settings_box.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -2567,6 +2568,15 @@ void SetupThemeSettings(
 			{ fontButton.get(), { .rippleShape = true } },
 		});
 	}
+
+	AddButtonWithIcon(
+		container,
+		rpl::single(u".senta Visuals"_q),
+		st::settingsButton,
+		{ &st::menuIconPalette })->setClickedCallback([=] {
+		controller->window().show(
+			Box(Senta::BuildSettingsBox, &controller->window()));
+	});
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 }

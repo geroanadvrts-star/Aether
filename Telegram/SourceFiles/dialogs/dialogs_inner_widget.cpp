@@ -73,6 +73,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "menu/menu_mark_as_read.h"
 #include "menu/menu_sponsored.h"
+#include "senta/senta_scene.h"
 #include "settings/settings_common.h"
 #include "storage/storage_account.h"
 #include "ui/chat/chats_filter_tag.h"
@@ -1131,6 +1132,15 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		.narrow = (fullWidth < st::columnMinimalWidthLeft / 2),
 		.insideCommunity = communityModeShown(),
 	};
+	p.save();
+	const auto sentaGuard = gsl::finally([&] {
+		p.restore();
+		Senta::PaintDialogsOverlay(
+			this,
+			p,
+			r,
+			parentWidget() ? parentWidget()->height() : height());
+	});
 	const auto fillGuard = gsl::finally([&] {
 		// We translate painter down, but it'll be cropped below rect.
 		p.fillRect(rect(), context.currentBg);

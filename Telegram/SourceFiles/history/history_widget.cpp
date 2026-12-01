@@ -157,6 +157,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_send.h"
 #include "menu/menu_timecode_action.h"
 #include "mtproto/mtproto_config.h"
+#include "senta/senta_scene.h"
+#include "senta/senta_settings.h"
 #include "settings/business/settings_quick_replies.h"
 #include "settings/settings_credits_graphics.h"
 #include "storage/file_upload.h"
@@ -11864,6 +11866,8 @@ void HistoryWidget::paintEvent(QPaintEvent *e) {
 			}
 		}
 	} else {
+		const auto senta = Senta::CurrentSettings();
+		const auto showSenta = senta.enabled && senta.logoEnabled;
 		const auto w = 0
 			+ st::msgServiceFont->width(tr::lng_willbe_history(tr::now))
 			+ st::msgPadding.left()
@@ -11871,14 +11875,31 @@ void HistoryWidget::paintEvent(QPaintEvent *e) {
 		const auto h = st::msgServiceFont->height
 			+ st::msgServicePadding.top()
 			+ st::msgServicePadding.bottom();
+		const auto baseArea = QRect(
+			0,
+			0,
+			width(),
+			std::max(1, height() - fieldHeight() - 2 * st::historySendPadding));
+		if (showSenta) {
+			const auto emblemArea = QRect(
+				0,
+				0,
+				baseArea.width(),
+				std::max(1, baseArea.height() - h - st::msgServiceMargin.bottom() - 60));
+			Senta::PaintEmptyChatOverlay(this, p, emblemArea);
+		}
 		const auto tr = QRect(
 			(width() - w) / 2,
-			st::msgServiceMargin.top() + (height()
-				- fieldHeight()
-				- 2 * st::historySendPadding
-				- h
-				- st::msgServiceMargin.top()
-				- st::msgServiceMargin.bottom()) / 2,
+			showSenta
+				? std::min(
+					baseArea.height() - h - st::msgServiceMargin.bottom(),
+					baseArea.center().y() + 58)
+				: (st::msgServiceMargin.top() + (height()
+					- fieldHeight()
+					- 2 * st::historySendPadding
+					- h
+					- st::msgServiceMargin.top()
+					- st::msgServiceMargin.bottom()) / 2),
 			w,
 			h);
 		const auto st = controller()->chatStyle();

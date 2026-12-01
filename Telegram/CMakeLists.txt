@@ -2011,6 +2011,14 @@ PRIVATE
     profile/profile_block_widget.h
     profile/profile_cover_drop_area.cpp
     profile/profile_cover_drop_area.h
+    senta/senta_audio_analyzer.cpp
+    senta/senta_audio_analyzer.h
+    senta/senta_scene.cpp
+    senta/senta_scene.h
+    senta/senta_settings.cpp
+    senta/senta_settings.h
+    senta/senta_settings_box.cpp
+    senta/senta_settings_box.h
     settings/business/settings_away_message.cpp
     settings/business/settings_away_message.h
     settings/business/settings_shortcut_messages.cpp

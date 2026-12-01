@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio.h"
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "senta/senta_settings.h"
 #include "storage/details/storage_file_utilities.h"
 #include "storage/details/storage_settings_scheme.h"
 #include "storage/serialize_common.h"
@@ -1236,7 +1237,7 @@ void InitialLoadTheme() {
 }
 
 bool ApplyDefaultNightMode() {
-	const auto NightByDefault = Platform::IsMacStoreBuild();
+	const auto NightByDefault = true;
 	if (!NightByDefault
 		|| Window::Theme::IsNightMode()
 		|| _themeKeyDay
@@ -1245,7 +1246,7 @@ bool ApplyDefaultNightMode() {
 		return false;
 	}
 	Core::App().startSettingsAndBackground();
-	Window::Theme::ToggleNightMode();
+	Window::Theme::ToggleNightMode(Senta::ThemePath());
 	Window::Theme::KeepApplied();
 	return true;
 }

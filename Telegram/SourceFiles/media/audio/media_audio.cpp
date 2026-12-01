@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_child_ffmpeg_loader.h"
 #include "media/streaming/media_streaming_utility.h"
 #include "media/media_common.h"
+#include "senta/senta_audio_analyzer.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "webrtc/webrtc_environment.h"
 
@@ -1155,8 +1156,71 @@ void Fader::onTimer() {
 	}
 	auto hasFading = (_suppressAll || _suppressSongAnim);
 	auto hasPlaying = false;
+	auto fedSenta = false;
 
-	auto updatePlayback = [this, &hasPlaying, &hasFading](AudioMsgId::Type type, int index, float64 volumeMultiplier, bool suppressGainChanged) {
+	auto feedSenta = [](const Mixer::Track *track, int positionInBuffered, float64 gain) {
+		if (!track || track->state.frequency <= 0 || !track->withSpeed.samples[0]) {
+			return false;
+		}
+		auto channels = 0;
+		auto bytesPerSample = 0;
+		switch (track->format) {
+		case AL_FORMAT_MONO8: channels = 1; bytesPerSample = 1; break;
+		case AL_FORMAT_MONO16: channels = 1; bytesPerSample = 2; break;
+		case AL_FORMAT_STEREO8: channels = 2; bytesPerSample = 1; break;
+		case AL_FORMAT_STEREO16: channels = 2; bytesPerSample = 2; break;
+		default: return false;
+		}
+		const auto frameBytes = channels * bytesPerSample;
+		const auto maxFrames = std::clamp(track->state.frequency / 4, 1024, 16384);
+		std::vector<float> mono;
+		mono.reserve(maxFrames);
+
+		auto skipFrames = std::max(0, positionInBuffered);
+		for (auto i = 0; i != kBuffersCount && int(mono.size()) < maxFrames; ++i) {
+			const auto bufFrames = int(track->withSpeed.samples[i]);
+			if (bufFrames <= 0) {
+				break;
+			}
+			if (skipFrames >= bufFrames) {
+				skipFrames -= bufFrames;
+				continue;
+			}
+			const auto &bytes = track->withSpeed.buffered[i];
+			const auto availFrames = std::min(
+				bufFrames - skipFrames,
+				std::max(0, int(bytes.size() / frameBytes) - skipFrames));
+			const auto *raw = reinterpret_cast<const uchar*>(bytes.constData())
+				+ (skipFrames * frameBytes);
+			const auto takeFrames = std::min(availFrames, maxFrames - int(mono.size()));
+			for (auto f = 0; f < takeFrames; ++f) {
+				float sum = 0.f;
+				for (auto c = 0; c < channels; ++c) {
+					const auto *ptr = raw + (f * frameBytes) + (c * bytesPerSample);
+					if (bytesPerSample == 2) {
+						const auto s = static_cast<int16>(
+							uint16(ptr[0]) | (uint16(ptr[1]) << 8));
+						sum += float(s) / 32768.0f;
+					} else {
+						sum += (float(ptr[0]) - 128.0f) / 128.0f;
+					}
+				}
+				mono.push_back(sum / float(channels));
+			}
+			skipFrames = 0;
+		}
+		if (mono.empty()) {
+			return false;
+		}
+		Senta::AudioAnalyzer::Instance().pushPlaybackWindow(
+			std::move(mono),
+			track->state.frequency,
+			track->speed,
+			gain);
+		return true;
+	};
+
+	auto updatePlayback = [this, &hasPlaying, &hasFading, &fedSenta, &feedSenta](AudioMsgId::Type type, int index, float64 volumeMultiplier, bool suppressGainChanged) {
 		auto track = mixer()->trackForType(type, index);
 		if (IsStopped(track->state.state) || track->state.state == State::Paused || !track->isStreamCreated()) return;
 
@@ -1166,6 +1230,15 @@ void Fader::onTimer() {
 			hasFading,
 			volumeMultiplier * track->volume,
 			suppressGainChanged);
+		if (!fedSenta
+			&& (track->state.state == State::Playing
+				|| track->state.state == State::Starting
+				|| track->state.state == State::Resuming)) {
+			const auto offset = int(std::max<int64>(
+				0,
+				track->withSpeed.fineTunedPosition - track->withSpeed.bufferedPosition));
+			fedSenta = feedSenta(track, offset, volumeMultiplier * track->volume);
+		}
 		if (emitSignals & EmitError) error(track->state.id);
 		if (emitSignals & EmitStopped) audioStopped(track->state.id);
 		if (emitSignals & EmitPositionUpdated) playPositionUpdated(track->state.id);
@@ -1176,11 +1249,16 @@ void Fader::onTimer() {
 	auto suppressGainForVoice = ComputeVolume(AudioMsgId::Type::Voice);
 	for (auto i = 0; i != kTogetherLimit; ++i) {
 		updatePlayback(AudioMsgId::Type::Voice, i, suppressGainForVoice, suppressGainForMusicChanged);
+	}
+	for (auto i = 0; i != kTogetherLimit; ++i) {
 		updatePlayback(AudioMsgId::Type::Song, i, suppressGainForMusic, suppressGainForMusicChanged);
 	}
 	auto suppressGainForVideo = ComputeVolume(AudioMsgId::Type::Video);
 	auto suppressGainForVideoChanged = volumeChangedAll || _volumeChangedVideo;
 	updatePlayback(AudioMsgId::Type::Video, 0, suppressGainForVideo, suppressGainForVideoChanged);
+	if (!fedSenta) {
+		Senta::AudioAnalyzer::Instance().setIdle();
+	}
 
 	_volumeChangedSong = _volumeChangedVideo = false;
 

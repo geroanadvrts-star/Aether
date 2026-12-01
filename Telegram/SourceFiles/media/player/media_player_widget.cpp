@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_volume_controller.h"
 #include "media/view/media_view_playback_progress.h"
 #include "platform/platform_specific.h"
+#include "senta/senta_scene.h"
 #include "storage/storage_account.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/text/format_song_document_name.h"
@@ -461,6 +462,18 @@ void Widget::paintEvent(QPaintEvent *e) {
 		QRect(0, 0, width(), st::mediaPlayerHeight + st::lineWidth));
 	if (!fill.isEmpty()) {
 		p.fillRect(fill, st::mediaPlayerBg);
+	}
+	const auto visLeft = getNameLeft();
+	const auto visRight = _rightControls->x();
+	if (visRight - visLeft > 80) {
+		Senta::PaintPlayerVisualizer(
+			this,
+			p,
+			QRect(
+				visLeft,
+				2,
+				visRight - visLeft,
+				st::mediaPlayerHeight - st::mediaPlayerPlayback.fullWidth - 2));
 	}
 }
 

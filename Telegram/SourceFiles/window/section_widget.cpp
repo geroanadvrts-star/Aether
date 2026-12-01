@@ -25,6 +25,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "menu/menu_send.h"
+#include "senta/senta_scene.h"
+#include "senta/senta_settings.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/text/text_custom_emoji.h"
@@ -385,6 +387,11 @@ void SectionWidget::PaintBackground(
 		clip = clip.translated(0, -fromy);
 	}
 	const auto fill = QSize(widget->width(), fillHeight);
+	const auto senta = Senta::CurrentSettings();
+	if (senta.enabled && senta.showParticlesInChat && !theme->background().giftId) {
+		Senta::PaintChatBackground(widget, p, fill, clip);
+		return;
+	}
 	PaintBackground(p, theme, fill, clip, paused);
 }
 
