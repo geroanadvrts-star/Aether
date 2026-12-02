@@ -160,7 +160,7 @@ jobs:
           cd %TBUILD%\%REPO_NAME%\Telegram
 
           call configure.bat ^
-          x64 ^
+          -G "Ninja Multi-Config" ^
           -D TDESKTOP_API_ID=${{ secrets.TDESKTOP_API_ID }} ^
           -D TDESKTOP_API_HASH=${{ secrets.TDESKTOP_API_HASH }} ^
           -D CMAKE_CONFIGURATION_TYPES=%BUILD_TYPE% ^
@@ -170,7 +170,7 @@ jobs:
           -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
           -D DESKTOP_APP_ENABLE_LTO=OFF
 
-          cmake --build ..\out --config %BUILD_TYPE% --target Telegram -- /m:2 /p:PreferredToolArchitecture=x64 /p:CL_MPcount=2
+          cmake --build ..\out --config %BUILD_TYPE% --target Telegram -- -j 2 || cmake --build ..\out --config %BUILD_TYPE% --target Telegram -- -j 1
 
       - name: Package artifact
         run: |
