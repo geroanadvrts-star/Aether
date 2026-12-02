@@ -43,6 +43,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "mtproto/mtproto_config.h"
+#include "senta/senta_scene.h"
 #include "storage/storage_media_prepare.h"
 #include "storage/storage_shared_media.h"
 #include "support/support_helper.h"
@@ -539,6 +540,11 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
 	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	Senta::PaintPanelGlow(
+		this,
+		p,
+		QRect(0, 0, width(), st::topBarHeight),
+		Senta::PanelGlowEdge::Bottom);
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

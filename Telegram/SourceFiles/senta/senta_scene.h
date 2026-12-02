@@ -8,6 +8,13 @@ class QWidget;
 
 namespace Senta {
 
+enum class PanelGlowEdge {
+	None,
+	Top,
+	Bottom,
+	Right,
+};
+
 void PaintChatBackground(
 	not_null<QWidget*> widget,
 	QPainter &p,
@@ -19,11 +26,22 @@ void PaintEmptyChatOverlay(
 	QPainter &p,
 	QRect area);
 
+void PaintOpenChatOverlay(
+	not_null<QWidget*> widget,
+	QPainter &p,
+	QRect area);
+
 void PaintDialogsOverlay(
 	not_null<QWidget*> widget,
 	QPainter &p,
 	QRect clip,
 	int viewportHeight);
+
+void PaintPanelGlow(
+	not_null<QWidget*> widget,
+	QPainter &p,
+	QRect area,
+	PanelGlowEdge edge = PanelGlowEdge::None);
 
 void PaintPlayerVisualizer(
 	not_null<QWidget*> widget,

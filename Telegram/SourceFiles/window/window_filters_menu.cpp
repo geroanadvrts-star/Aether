@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "menu/menu_mark_as_read.h"
+#include "senta/senta_scene.h"
 #include "settings/sections/settings_folders.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/boxes/confirm_box.h"
@@ -140,6 +141,11 @@ void FiltersMenu::setup() {
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowFiltersButton.textBg);
 		p.drawRect(clip);
+		Senta::PaintPanelGlow(
+			&_outer,
+			p,
+			_outer.rect(),
+			Senta::PanelGlowEdge::Right);
 	}, _outer.lifetime());
 
 	_parent->heightValue(

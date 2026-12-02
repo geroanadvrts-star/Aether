@@ -107,6 +107,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio_capture.h"
 #include "menu/menu_send.h"
 #include "mtproto/mtproto_config.h"
+#include "senta/senta_scene.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/storage_account.h"
 #include "support/support_common.h"
@@ -399,6 +400,7 @@ void FieldHeader::init() {
 		Painter p(this);
 		p.setInactive(_show->paused(Window::GifPauseReason::Any));
 		p.fillRect(rect(), st::historyComposeAreaBg);
+		Senta::PaintPanelGlow(this, p, rect(), Senta::PanelGlowEdge::Top);
 
 		const auto position = st::historyReplyIconPosition;
 		if (_suggestOptions) {
@@ -2926,6 +2928,11 @@ void ComposeControls::init() {
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(_wrap.get());
 		paintBackground(p, _wrap->rect(), clip);
+		Senta::PaintPanelGlow(
+			_wrap.get(),
+			p,
+			_wrap->rect(),
+			Senta::PanelGlowEdge::Top);
 	}, _wrap->lifetime());
 
 

@@ -27,6 +27,9 @@ struct Settings {
 	int logoGlowIntensity = 65;   // 0..100
 	bool showParticlesInChat = true;
 	bool showParticlesInDialogs = true;
+	bool showVisualizerInChat = true;
+	bool showLogoInOpenChat = true;
+	bool uiGlowEnabled = true;
 	bool audioEnabled = true;
 	AudioStyle audioStyle = AudioStyle::Mirror;
 	int audioSensitivity = 130;   // 20..250

@@ -119,8 +119,17 @@ void BuildSettingsBox(
 	addToggle(u"Show cosmic background in chats"_q, state->showParticlesInChat, [=](bool v) {
 		state->showParticlesInChat = v;
 	});
+	addToggle(u"Keep visualizer in open chats"_q, state->showVisualizerInChat, [=](bool v) {
+		state->showVisualizerInChat = v;
+	});
+	addToggle(u"Show .senta watermark in open chats"_q, state->showLogoInOpenChat, [=](bool v) {
+		state->showLogoInOpenChat = v;
+	});
 	addToggle(u"Subtle stars in chat list"_q, state->showParticlesInDialogs, [=](bool v) {
 		state->showParticlesInDialogs = v;
+	});
+	addToggle(u"Animated UI panel glow"_q, state->uiGlowEnabled, [=](bool v) {
+		state->uiGlowEnabled = v;
 	});
 	addToggle(u"Cursor repulsion"_q, state->mouseInteract, [=](bool v) {
 		state->mouseInteract = v;

@@ -24,6 +24,9 @@ constexpr auto kKeyLogoText = std::string_view("senta_logo_text");
 constexpr auto kKeyLogoGlow = std::string_view("senta_logo_glow");
 constexpr auto kKeyInChat = std::string_view("senta_in_chat");
 constexpr auto kKeyInDialogs = std::string_view("senta_in_dialogs");
+constexpr auto kKeyVisInChat = std::string_view("senta_vis_in_chat");
+constexpr auto kKeyLogoInOpenChat = std::string_view("senta_logo_open_chat");
+constexpr auto kKeyUiGlow = std::string_view("senta_ui_glow");
 constexpr auto kKeyAudioEnabled = std::string_view("senta_audio_enabled");
 constexpr auto kKeyAudioStyle = std::string_view("senta_audio_style");
 constexpr auto kKeyAudioSensitivity = std::string_view("senta_audio_sens");
@@ -74,6 +77,9 @@ void EnsureLoaded(State &state) {
 	s.logoGlowIntensity = prefs.readPref<int>(kKeyLogoGlow, s.logoGlowIntensity);
 	s.showParticlesInChat = prefs.readPref<bool>(kKeyInChat, s.showParticlesInChat);
 	s.showParticlesInDialogs = prefs.readPref<bool>(kKeyInDialogs, s.showParticlesInDialogs);
+	s.showVisualizerInChat = prefs.readPref<bool>(kKeyVisInChat, s.showVisualizerInChat);
+	s.showLogoInOpenChat = prefs.readPref<bool>(kKeyLogoInOpenChat, s.showLogoInOpenChat);
+	s.uiGlowEnabled = prefs.readPref<bool>(kKeyUiGlow, s.uiGlowEnabled);
 	s.audioEnabled = prefs.readPref<bool>(kKeyAudioEnabled, s.audioEnabled);
 	s.audioStyle = static_cast<AudioStyle>(
 		prefs.readPref<int>(kKeyAudioStyle, int(s.audioStyle)));
@@ -108,6 +114,9 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<int>(kKeyLogoGlow, clean.logoGlowIntensity);
 		prefs.writePref<bool>(kKeyInChat, clean.showParticlesInChat);
 		prefs.writePref<bool>(kKeyInDialogs, clean.showParticlesInDialogs);
+		prefs.writePref<bool>(kKeyVisInChat, clean.showVisualizerInChat);
+		prefs.writePref<bool>(kKeyLogoInOpenChat, clean.showLogoInOpenChat);
+		prefs.writePref<bool>(kKeyUiGlow, clean.uiGlowEnabled);
 		prefs.writePref<bool>(kKeyAudioEnabled, clean.audioEnabled);
 		prefs.writePref<int>(kKeyAudioStyle, int(clean.audioStyle));
 		prefs.writePref<int>(kKeyAudioSensitivity, clean.audioSensitivity);

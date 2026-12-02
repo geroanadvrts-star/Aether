@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "media/stories/media_stories_post.h"
+#include "senta/senta_scene.h"
 #include "storage/storage_account.h"
 #include "storage/storage_domain.h"
 #include "storage/storage_media_prepare.h"
@@ -5032,6 +5033,7 @@ void Widget::paintEvent(QPaintEvent *e) {
 	auto above = QRect(0, 0, width(), _scroll->y());
 	if (above.intersects(r)) {
 		p.fillRect(above.intersected(r), bg);
+		Senta::PaintPanelGlow(this, p, above, Senta::PanelGlowEdge::Bottom);
 	}
 
 	auto belowTop = _scroll->y() + _scroll->height();
