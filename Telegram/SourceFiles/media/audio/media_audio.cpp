@@ -1177,7 +1177,7 @@ void Fader::onTimer() {
 		mono.reserve(maxFrames);
 
 		auto skipFrames = std::max(0, positionInBuffered);
-		for (auto i = 0; i != kBuffersCount && int(mono.size()) < maxFrames; ++i) {
+		for (auto i = 0; i != Mixer::Track::kBuffersCount && int(mono.size()) < maxFrames; ++i) {
 			const auto bufFrames = int(track->withSpeed.samples[i]);
 			if (bufFrames <= 0) {
 				break;

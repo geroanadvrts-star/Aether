@@ -40,7 +40,7 @@ void AddIntSlider(
 			st::defaultFlatLabel),
 		st::settingsBigScalePadding);
 
-	auto sliderRow = Settings::MakeSliderWithLabel(
+	auto sliderRow = ::Settings::MakeSliderWithLabel(
 		container,
 		st::settingsScale,
 		st::settingsScaleLabel,
@@ -83,7 +83,7 @@ void BuildSettingsBox(
 
 	const auto container = box->verticalLayout();
 
-	Settings::AddButtonWithIcon(
+	::Settings::AddButtonWithIcon(
 		container,
 		rpl::single(u"Apply .senta Black Theme"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
