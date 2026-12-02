@@ -16,11 +16,11 @@ on:
       build_type:
         description: 'Build configuration'
         required: true
-        default: 'Debug'
+        default: 'Release'
         type: choice
         options:
-          - Debug
           - Release
+          - Debug
 
 concurrency:
   group: herogram-win64-${{ github.ref }}
@@ -28,13 +28,13 @@ concurrency:
 
 jobs:
   build-win64:
-    name: Windows x64 (${{ inputs.build_type || 'Debug' }})
+    name: Windows x64 (${{ inputs.build_type || 'Release' }})
     runs-on: windows-latest
     timeout-minutes: 360
 
     env:
       PREPARE_PATH: "Telegram/build/prepare/prepare.py"
-      BUILD_TYPE: ${{ inputs.build_type || 'Debug' }}
+      BUILD_TYPE: ${{ inputs.build_type || 'Release' }}
 
     defaults:
       run:

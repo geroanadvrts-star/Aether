@@ -16,6 +16,7 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include <QtGui/QPainterPath>
 #include <QtGui/QPixmap>
 #include <QtGui/QRadialGradient>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 
 #include <array>
@@ -26,8 +27,8 @@ This file is part of Herogram, a Telegram Desktop fork.
 namespace Senta {
 namespace {
 
-constexpr auto kFrameIntervalMs = 33; // ~30 FPS
-constexpr auto kMaxDtSeconds = 0.05;
+constexpr auto kFrameIntervalMs = 33; // ~30 FPS base clock
+constexpr auto kMaxDtSeconds = 0.066;
 constexpr auto kInteractRadius = 115.0;
 constexpr auto kTwoPi = 2.0 * 3.14159265358979323846;
 
@@ -114,14 +115,14 @@ public:
 
 	const QPixmap &particle() {
 		if (_particle.isNull()) {
-			constexpr auto kSize = 24;
+			constexpr auto kSize = 16;
 			QPixmap pm(kSize, kSize);
 			pm.fill(Qt::transparent);
 			QPainter p(&pm);
 			p.setRenderHint(QPainter::Antialiasing, true);
 			p.setPen(Qt::NoPen);
 			p.setBrush(QColor(255, 255, 255, 255));
-			p.drawEllipse(QRectF(2.0, 2.0, kSize - 4.0, kSize - 4.0));
+			p.drawEllipse(QRectF(1.5, 1.5, kSize - 3.0, kSize - 3.0));
 			_particle = pm;
 		}
 		return _particle;
@@ -174,7 +175,7 @@ public:
 				}
 			}
 		}
-		p.setPen(QColor(255, 255, 255, 246));
+		p.setPen(QColor(255, 255, 255, 250));
 		p.drawText(QPointF(kPad, baselineY), text);
 
 		_logo = pm;
@@ -187,11 +188,10 @@ public:
 
 private:
 	static QPixmap makeGlowSprite(const QColor &tint) {
-		constexpr auto kSize = 256;
+		constexpr auto kSize = 192;
 		QPixmap pm(kSize, kSize);
 		pm.fill(Qt::transparent);
 		QPainter p(&pm);
-		p.setRenderHint(QPainter::Antialiasing, true);
 		const auto center = QPointF(kSize * 0.5, kSize * 0.5);
 		const auto radius = kSize * 0.5;
 		QRadialGradient grad(center, radius);
@@ -241,6 +241,23 @@ public:
 		return _kind;
 	}
 
+	void setOpenChatMode(bool openChat, QRect visualizerDirtyRect) {
+		_isOpenChat = openChat;
+		_openChatDirtyRect = visualizerDirtyRect;
+	}
+
+	bool isOpenChat() const {
+		return _isOpenChat;
+	}
+
+	QRect openChatDirtyRect() const {
+		return _openChatDirtyRect;
+	}
+
+	bool isAudioActiveOrDecaying() const {
+		return _audioActive || !_audioSettled;
+	}
+
 	void ensureSize(int w, int h, int targetCount) {
 		if (w <= 0 || h <= 0) {
 			return;
@@ -270,16 +287,13 @@ public:
 			advanceAudio(dt, settings);
 			return;
 		}
-		if (_kind == Kind::Panel) {
+		if (_kind == Kind::Panel || _kind == Kind::Dialogs) {
 			return;
 		}
 		if (_width <= 0 || _height <= 0) {
 			return;
 		}
-		const auto targetCount = (_kind == Kind::Dialogs)
-			? std::max(10, settings.particleCount / 3)
-			: settings.particleCount;
-		syncParticleCount(targetCount);
+		syncParticleCount(settings.particleCount);
 
 		const auto spd = settings.particleSpeed / 50.0;
 		for (auto i = 0; i < int(_particles.size()); ++i) {
@@ -313,15 +327,14 @@ public:
 			}
 		}
 
-		if (_kind == Kind::Chat) {
-			advanceAudio(dt, settings);
-		}
+		advanceAudio(dt, settings);
 	}
 
 	void advanceAudio(double dt, const Settings &settings) {
 		if (!settings.audioEnabled) {
 			_smoothSpectrum.fill(0.f);
 			_audioActive = false;
+			_audioSettled = true;
 			return;
 		}
 		std::array<float, kAudioBarCount> target{};
@@ -361,7 +374,8 @@ public:
 		const auto minDim = double(std::min(_width, _height));
 
 		p.save();
-		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		// Soft radial sprites do not need expensive CPU bilinear filtering.
+		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 		for (const auto &orb : kAmbientGlows) {
 			const auto gx = (orb.baseX + std::sin(tSec * orb.speedX + orb.phase) * orb.ampX) * _width;
 			const auto gy = (orb.baseY + std::cos(tSec * orb.speedY + orb.phase * 1.3) * orb.ampY) * _height + yOffset;
@@ -388,11 +402,11 @@ public:
 		const auto srcRect = QRectF(sprite.rect());
 
 		p.save();
-		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 		for (const auto &pt : _particles) {
 			const auto twinkle = 0.78 + 0.22 * std::sin(pt.twinklePhase);
 			const auto alpha = std::clamp(pt.baseAlpha * twinkle, 0.25, 1.0) * alphaScale;
-			const auto r = std::max(0.7, pt.radius * szScale);
+			const auto r = std::max(0.75, pt.radius * szScale);
 			p.setOpacity(alpha);
 			p.drawPixmap(
 				QRectF(pt.x - r, pt.y + yOffset - r, r * 2.0, r * 2.0),
@@ -410,11 +424,12 @@ public:
 			const Settings &settings,
 			bool showLogo,
 			bool showVisualizer,
-			double overallOpacity,
+			double logoOpacity,
+			double visualizerOpacity,
 			int logoPixelSize,
 			double visW,
 			double visH) const {
-		if (overallOpacity <= 0.01 || (!showLogo && !showVisualizer)) {
+		if (!showLogo && !showVisualizer) {
 			return;
 		}
 		const auto cx = double(area.center().x());
@@ -422,12 +437,12 @@ public:
 		const auto g = settings.logoGlowIntensity / 100.0;
 
 		p.save();
-		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 
 		if (showLogo && g > 0.005) {
 			const auto breath = 0.5 - 0.5 * std::cos(tSec * (kTwoPi / 6.0));
 			const auto scale = 0.96 + 0.10 * breath;
-			const auto glowOpacity = (0.65 + 0.25 * breath) * 0.22 * g * overallOpacity;
+			const auto glowOpacity = (0.65 + 0.25 * breath) * 0.22 * g * logoOpacity;
 			const auto rx = 180.0 * scale * (double(logoPixelSize) / 46.0);
 			const auto ry = 92.0 * scale * (double(logoPixelSize) / 46.0);
 			const auto &glowSprite = SpriteCache::Instance().glowCool();
@@ -449,7 +464,7 @@ public:
 			const auto logoY = showVisualizer
 				? (cy - logicalSize.height() * 0.68)
 				: (cy - logicalSize.height() * 0.5);
-			p.setOpacity(overallOpacity);
+			p.setOpacity(logoOpacity);
 			p.drawPixmap(QPointF(cx - logicalSize.width() * 0.5, logoY), logoPm);
 			visTop = logoY + logicalSize.height() - 4.0;
 		}
@@ -460,7 +475,7 @@ public:
 				p,
 				QRectF(cx - visW * 0.5, visTop, visW, visH),
 				settings,
-				overallOpacity);
+				visualizerOpacity);
 		}
 
 		p.restore();
@@ -499,7 +514,7 @@ public:
 			}
 			p.save();
 			p.setRenderHint(QPainter::Antialiasing, true);
-			QPen pen(QColor(255, 255, 255, int(std::lround(224.0 * baseAlphaScale))), 1.6);
+			QPen pen(QColor(255, 255, 255, int(std::lround(255.0 * std::clamp(baseAlphaScale, 0.0, 1.0)))), 1.8);
 			pen.setCapStyle(Qt::RoundCap);
 			p.setPen(pen);
 			p.setBrush(Qt::NoBrush);
@@ -527,14 +542,15 @@ public:
 
 			const auto clamped = std::clamp(double(val), 0.0, 1.0);
 			const auto x = rect.left() + i * step + (step - barW) * 0.5;
-			const auto barH = std::max(2.2, clamped * (ah - 4.0));
+			const auto barH = std::max(2.5, clamped * (ah - 3.0));
 			const auto y = (settings.audioStyle == AudioStyle::Mirror)
 				? (rect.top() + (ah - barH) * 0.5)
-				: (rect.top() + ah - barH - 2.0);
-			const auto alpha = (0.24 + clamped * 0.72) * baseAlphaScale;
-			p.setBrush(QColor(255, 255, 255, int(std::lround(std::clamp(alpha, 0.0, 1.0) * 255.0))));
-			const auto rad = barW * 0.5;
-			p.drawRoundedRect(QRectF(x, y, barW, barH), rad, rad);
+				: (rect.top() + ah - barH - 1.5);
+			// Crisp bright white bars (#FFFFFF).
+			const auto alpha = std::clamp((0.62 + clamped * 0.38) * baseAlphaScale, 0.0, 1.0);
+			p.fillRect(
+				QRectF(x, y, barW, barH),
+				QColor(255, 255, 255, int(std::lround(alpha * 255.0))));
 		}
 	}
 
@@ -594,6 +610,8 @@ private:
 	std::array<float, kAudioBarCount> _smoothSpectrum{};
 	bool _audioActive = false;
 	bool _audioSettled = true;
+	bool _isOpenChat = false;
+	QRect _openChatDirtyRect;
 
 };
 
@@ -666,9 +684,19 @@ private:
 			kMaxDtSeconds);
 		_lastMs = nowMs;
 		++_tickCount;
+
+		// Never contend with active mouse drag / selection / resize.
+		if (QApplication::mouseButtons() != Qt::NoButton) {
+			return;
+		}
+
 		const auto tSec = nowMs / 1000.0;
 		const auto settings = CurrentSettings();
 		const auto globalCursor = QCursor::pos();
+
+		// Collect visible UI panels and stagger updates (1 panel every 2nd tick)
+		// to eliminate simultaneous multi-widget paint spikes.
+		std::vector<QWidget*> visiblePanels;
 
 		for (auto &entry : _entries) {
 			auto *w = entry.widget;
@@ -679,6 +707,11 @@ private:
 			if (win && win->isMinimized()) {
 				continue;
 			}
+			const auto isActiveWin = !win || win->isActiveWindow();
+			if (!isActiveWin && (_tickCount % 8) != 0) {
+				continue;
+			}
+
 			const auto kind = entry.state->kind();
 			if (kind == SceneState::Kind::Player) {
 				entry.state->advance(dt, tSec, settings, std::nullopt);
@@ -690,49 +723,69 @@ private:
 			if (!settings.enabled) {
 				continue;
 			}
-			if (kind == SceneState::Kind::Chat && !settings.showParticlesInChat) {
-				if (settings.audioEnabled && settings.showVisualizerInChat) {
-					entry.state->advanceAudio(dt, settings);
-					w->update();
-				}
-				continue;
-			}
 			if (kind == SceneState::Kind::Dialogs) {
-				if (!settings.showParticlesInDialogs && !settings.uiGlowEnabled) {
-					continue;
-				}
-				// Throttle heavy chat-list re-composites to ~15 FPS while keeping drift smooth.
-				if ((_tickCount & 1) != 0) {
-					continue;
-				}
-				std::optional<QPointF> cursorLocal;
-				if (settings.mouseInteract && win && win->isActiveWindow()) {
-					const auto local = w->mapFromGlobal(globalCursor);
-					if (w->rect().contains(local)) {
-						cursorLocal = QPointF(local.x(), local.y() - std::max(0, -w->y()));
-					}
-				}
-				entry.state->advance(dt * 2.0, tSec, settings, cursorLocal);
-				w->update();
+				// Never force timer repaints on the heavy scrollable chat list;
+				// it renders cosmic stars & glow naturally on scroll/hover/updates.
 				continue;
 			}
 			if (kind == SceneState::Kind::Panel) {
-				if (!settings.uiGlowEnabled) {
-					continue;
+				if (settings.uiGlowEnabled) {
+					visiblePanels.push_back(w);
 				}
-				w->update();
+				continue;
+			}
+
+			// Chat background / empty chat screen.
+			if (!settings.showParticlesInChat) {
+				if (settings.audioEnabled && settings.showVisualizerInChat) {
+					entry.state->advanceAudio(dt, settings);
+					if (entry.state->isAudioActiveOrDecaying()) {
+						const auto dirty = entry.state->openChatDirtyRect();
+						if (entry.state->isOpenChat() && !dirty.isEmpty()) {
+							w->update(dirty);
+						} else {
+							w->update();
+						}
+					}
+				}
 				continue;
 			}
 
 			std::optional<QPointF> cursorLocal;
-			if (settings.mouseInteract && win && win->isActiveWindow()) {
+			if (settings.mouseInteract && isActiveWin) {
 				const auto local = w->mapFromGlobal(globalCursor);
 				if (w->rect().contains(local)) {
 					cursorLocal = QPointF(local);
 				}
 			}
-			entry.state->advance(dt, tSec, settings, cursorLocal);
-			w->update();
+
+			if (entry.state->isOpenChat()) {
+				// Open chat has HistoryInner message bubbles on top:
+				// update full background at ~15 FPS, and update only the small
+				// visualizer dirty rect on odd frames when audio is active (~30 FPS).
+				if ((_tickCount & 1) == 0) {
+					entry.state->advance(dt * 2.0, tSec, settings, cursorLocal);
+					w->update();
+				} else if (settings.audioEnabled && settings.showVisualizerInChat) {
+					entry.state->advanceAudio(dt, settings);
+					if (entry.state->isAudioActiveOrDecaying()) {
+						const auto dirty = entry.state->openChatDirtyRect();
+						if (!dirty.isEmpty()) {
+							w->update(dirty);
+						}
+					}
+				}
+			} else {
+				// Empty chat screen has no messages on top: full 30 FPS.
+				entry.state->advance(dt, tSec, settings, cursorLocal);
+				w->update();
+			}
+		}
+
+		if (!visiblePanels.empty() && (_tickCount & 1) == 0) {
+			const auto idx = _panelCursor % visiblePanels.size();
+			++_panelCursor;
+			visiblePanels[idx]->update();
 		}
 	}
 
@@ -742,6 +795,7 @@ private:
 	QElapsedTimer _clock;
 	qint64 _lastMs = 0;
 	quint64 _tickCount = 0;
+	size_t _panelCursor = 0;
 
 };
 
@@ -778,6 +832,7 @@ void PaintEmptyChatOverlay(
 	}
 	auto &mgr = HostManager::Instance();
 	auto &state = mgr.stateFor(widget, SceneState::Kind::Chat);
+	state.setOpenChatMode(false, QRect());
 
 	state.paintEmblemAndVisualizer(
 		p,
@@ -787,6 +842,7 @@ void PaintEmptyChatOverlay(
 		settings,
 		settings.logoEnabled,
 		settings.audioEnabled,
+		1.0,
 		1.0,
 		46,
 		220.0,
@@ -798,26 +854,29 @@ void PaintOpenChatOverlay(
 		QPainter &p,
 		QRect area) {
 	const auto settings = CurrentSettings();
+	auto &mgr = HostManager::Instance();
+	auto &state = mgr.stateFor(widget, SceneState::Kind::Chat);
 	if (!settings.enabled || (!settings.showVisualizerInChat && !settings.showLogoInOpenChat)) {
+		state.setOpenChatMode(true, QRect());
 		return;
 	}
 	const auto showLogo = settings.showLogoInOpenChat && settings.logoEnabled;
 	const auto showVis = settings.showVisualizerInChat && settings.audioEnabled;
 	if (!showLogo && !showVis) {
+		state.setOpenChatMode(true, QRect());
 		return;
 	}
 	if (area.width() < 200 || area.height() < 160) {
+		state.setOpenChatMode(true, QRect());
 		return;
 	}
-	auto &mgr = HostManager::Instance();
-	auto &state = mgr.stateFor(widget, SceneState::Kind::Chat);
 
-	// Match the lower-right placement from senta-wallpaper when wide, centered on narrow windows.
 	const auto centerX = (area.width() >= 540)
 		? int(std::lround(area.width() * 0.74))
 		: area.center().x();
 	const auto centerY = int(std::lround(area.height() * 0.72));
 	const auto emblemBox = QRect(centerX - 160, centerY - 80, 320, 160);
+	state.setOpenChatMode(true, emblemBox);
 
 	state.paintEmblemAndVisualizer(
 		p,
@@ -827,7 +886,8 @@ void PaintOpenChatOverlay(
 		settings,
 		showLogo,
 		showVis,
-		0.68,
+		0.58,
+		1.0,
 		40,
 		210.0,
 		34.0);
@@ -851,7 +911,7 @@ void PaintDialogsOverlay(
 	p.save();
 	p.setClipRect(clip);
 	if (settings.uiGlowEnabled) {
-		state.paintGlows(p, mgr.elapsedSeconds(), settings, 0.42, yOffset);
+		state.paintGlows(p, mgr.elapsedSeconds(), settings, 0.38, yOffset);
 	}
 	if (settings.showParticlesInDialogs) {
 		state.paintParticles(p, settings, 0.34, yOffset);
@@ -879,7 +939,7 @@ void PaintPanelGlow(
 
 	p.save();
 	p.setClipRect(area);
-	p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+	p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 
 	const auto maxDim = double(std::max(area.width(), area.height()));
 	const auto r1 = std::max(70.0, maxDim * 0.42);
@@ -942,7 +1002,7 @@ void PaintPlayerVisualizer(
 	}
 
 	p.save();
-	state.paintVisualizer(p, QRectF(area), settings, 0.42);
+	state.paintVisualizer(p, QRectF(area), settings, 0.85);
 	p.restore();
 }
 
