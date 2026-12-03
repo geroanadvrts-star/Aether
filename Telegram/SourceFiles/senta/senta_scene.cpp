@@ -694,10 +694,6 @@ private:
 		const auto settings = CurrentSettings();
 		const auto globalCursor = QCursor::pos();
 
-		// Collect visible UI panels and stagger updates (1 panel every 2nd tick)
-		// to eliminate simultaneous multi-widget paint spikes.
-		std::vector<QWidget*> visiblePanels;
-
 		for (auto &entry : _entries) {
 			auto *w = entry.widget;
 			if (!w || !w->isVisible()) {
@@ -730,7 +726,7 @@ private:
 			}
 			if (kind == SceneState::Kind::Panel) {
 				if (settings.uiGlowEnabled) {
-					visiblePanels.push_back(w);
+					w->update();
 				}
 				continue;
 			}
@@ -781,12 +777,6 @@ private:
 				w->update();
 			}
 		}
-
-		if (!visiblePanels.empty() && (_tickCount & 1) == 0) {
-			const auto idx = _panelCursor % visiblePanels.size();
-			++_panelCursor;
-			visiblePanels[idx]->update();
-		}
 	}
 
 	std::vector<Entry> _entries;
@@ -795,7 +785,6 @@ private:
 	QElapsedTimer _clock;
 	qint64 _lastMs = 0;
 	quint64 _tickCount = 0;
-	size_t _panelCursor = 0;
 
 };
 
