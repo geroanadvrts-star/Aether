@@ -3,9 +3,12 @@ This file is part of Herogram, a Telegram Desktop fork.
 */
 #include "senta/senta_settings_box.h"
 
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
+#include "senta/senta_changelog.h"
 #include "senta/senta_settings.h"
 #include "settings/settings_common.h"
+#include "base/event_filter.h"
 #include "ui/layers/generic_box.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
@@ -26,12 +29,12 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QTimer>
+#include <QtGui/QBitmap>
 #include <QtGui/QColor>
 #include <QtGui/QConicalGradient>
 #include <QtGui/QCursor>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
-#include <QtGui/QRegion>
 #include <QtWidgets/QFileDialog>
 
 #include <cmath>
@@ -85,6 +88,166 @@ void AddIntSlider(
 	container->add(std::move(sliderRow.widget), st::settingsBigScalePadding);
 }
 
+bool IsRussianUiLanguage() {
+	const auto &lang = Lang::GetInstance();
+	const auto isRu = [](const QString &code) {
+		const auto low = code.toLower();
+		return low == u"ru"_q
+			|| low.startsWith(u"ru-"_q)
+			|| low.startsWith(u"ru_"_q);
+	};
+	return isRu(lang.id()) || isRu(lang.baseId());
+}
+
+void AttachFullWindowShimmerBorder(not_null<Ui::GenericBox*> box) {
+	constexpr auto kCornerRadius = 16.0;
+	const auto attached = box->lifetime().make_state<bool>(false);
+	const auto setupOnHost = [=] {
+		if (*attached) {
+			return;
+		}
+		auto *host = box->parentWidget() ? box->parentWidget() : static_cast<QWidget*>(box.get());
+		if (!host) {
+			return;
+		}
+		*attached = true;
+
+		const auto borderOverlay = Ui::CreateChild<Ui::RpWidget>(host);
+		borderOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+		borderOverlay->show();
+
+		const auto clock = borderOverlay->lifetime().make_state<QElapsedTimer>();
+		clock->start();
+		const auto animTimer = borderOverlay->lifetime().make_state<QTimer>();
+		animTimer->setInterval(16);
+		QObject::connect(animTimer, &QTimer::timeout, borderOverlay, [=] {
+			if (borderOverlay->isVisible()) {
+				borderOverlay->update();
+			}
+		});
+		animTimer->start();
+
+		const auto syncGeometry = [=] {
+			const auto size = host->size();
+			if (size.width() <= 0 || size.height() <= 0) {
+				return;
+			}
+			borderOverlay->setGeometry(QRect(QPoint(0, 0), size));
+			borderOverlay->raise();
+
+			QBitmap mask(size);
+			mask.fill(Qt::color0);
+			{
+				QPainter mp(&mask);
+				mp.setRenderHint(QPainter::Antialiasing, false);
+				mp.setPen(Qt::NoPen);
+				mp.setBrush(Qt::color1);
+				mp.drawRoundedRect(
+					QRectF(1.0, 1.0, size.width() - 2.0, size.height() - 2.0),
+					kCornerRadius - 1.0,
+					kCornerRadius - 1.0);
+			}
+			host->setMask(mask);
+		};
+		syncGeometry();
+
+		base::install_event_filter(host, [=](not_null<QEvent*> e) {
+			if (e->type() == QEvent::Resize || e->type() == QEvent::Show) {
+				syncGeometry();
+			}
+			return base::EventFilterResult::Continue;
+		});
+
+		QObject::connect(box.get(), &QObject::destroyed, borderOverlay, [=] {
+			borderOverlay->deleteLater();
+		});
+
+		borderOverlay->paintRequest(
+		) | rpl::on_next([=] {
+			const auto r = borderOverlay->rect();
+			if (r.width() < 20 || r.height() < 20) {
+				return;
+			}
+			const auto tSec = clock->elapsed() / 1000.0;
+			const auto textCol = st::windowFg->c;
+			const auto bright = textCol.lightness() < 128
+				? textCol.lighter(165)
+				: QColor(255, 255, 255);
+
+			const auto rectF = QRectF(r).adjusted(1.0, 1.0, -1.0, -1.0);
+			QPainterPath path;
+			path.addRoundedRect(rectF, kCornerRadius - 1.0, kCornerRadius - 1.0);
+
+			QConicalGradient grad(rectF.center(), std::fmod(tSec * 72.0, 360.0));
+			auto cMid = textCol;
+			cMid.setAlpha(220);
+			auto cPeak = bright;
+			cPeak.setAlpha(255);
+			auto cSoft = textCol;
+			cSoft.setAlpha(75);
+			grad.setColorAt(0.00, cPeak);
+			grad.setColorAt(0.18, cMid);
+			grad.setColorAt(0.45, cSoft);
+			grad.setColorAt(0.70, cMid);
+			grad.setColorAt(0.88, cPeak);
+			grad.setColorAt(1.00, cPeak);
+
+			QPainter p(borderOverlay);
+			p.setRenderHint(QPainter::Antialiasing, true);
+			p.setBrush(Qt::NoBrush);
+
+			auto haloCol = textCol;
+			haloCol.setAlpha(45);
+			p.setPen(QPen(haloCol, 5.0));
+			p.drawPath(path);
+
+			p.setPen(QPen(QBrush(grad), 2.8));
+			p.drawPath(path);
+		}, borderOverlay->lifetime());
+	};
+
+	box->sizeValue(
+	) | rpl::on_next([=](QSize) {
+		setupOnHost();
+	}, box->lifetime());
+}
+
+void BuildChangelogBox(not_null<Ui::GenericBox*> box) {
+	const auto russian = IsRussianUiLanguage();
+	box->setTitle(rpl::single(russian
+		? QString::fromUtf8("Журнал обновлений Herogram")
+		: u"Herogram Update Logs"_q));
+	box->setWidth(520);
+	AttachFullWindowShimmerBorder(box);
+
+	const auto container = box->verticalLayout();
+	const auto &entries = ChangelogEntries();
+	for (auto i = 0; i < int(entries.size()); ++i) {
+		const auto &entry = entries[i];
+		if (i > 0) {
+			Ui::AddSkip(container, st::settingsCheckboxesSkip);
+			Ui::AddDivider(container);
+			Ui::AddSkip(container, st::settingsCheckboxesSkip);
+		}
+		Ui::AddSubsectionTitle(
+			container,
+			rpl::single(entry.version + u"  ·  "_q + entry.date));
+		const auto &items = russian ? entry.itemsRu : entry.itemsEn;
+		for (const auto &line : items) {
+			container->add(
+				object_ptr<Ui::FlatLabel>(
+					container,
+					u"• "_q + line,
+					st::defaultFlatLabel),
+				st::settingsCheckboxPadding);
+		}
+	}
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	box->addButton(tr::lng_close(), [=] {
+		box->closeBox();
+	});
+}
+
 } // namespace
 
 void BuildSettingsBox(
@@ -92,79 +255,7 @@ void BuildSettingsBox(
 		Window::Controller *window) {
 	box->setTitle(rpl::single(u".senta Visuals"_q));
 	box->setWidth(520);
-
-	// Rounded corners + animated shimmering border tinted by the active text color.
-	constexpr auto kCornerRadius = 16.0;
-	const auto borderOverlay = Ui::CreateChild<Ui::RpWidget>(box.get());
-	borderOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
-	borderOverlay->show();
-
-	const auto clock = box->lifetime().make_state<QElapsedTimer>();
-	clock->start();
-	const auto animTimer = box->lifetime().make_state<QTimer>();
-	animTimer->setInterval(16);
-	QObject::connect(animTimer, &QTimer::timeout, borderOverlay, [=] {
-		if (borderOverlay->isVisible()) {
-			borderOverlay->update();
-		}
-	});
-	animTimer->start();
-
-	box->sizeValue(
-	) | rpl::on_next([=](QSize size) {
-		borderOverlay->setGeometry(QRect(QPoint(0, 0), size));
-		borderOverlay->raise();
-		if (size.width() > 0 && size.height() > 0) {
-			QPainterPath maskPath;
-			maskPath.addRoundedRect(QRectF(0, 0, size.width(), size.height()), kCornerRadius, kCornerRadius);
-			box->setMask(QRegion(maskPath.toFillPolygon().toPolygon()));
-		}
-	}, borderOverlay->lifetime());
-
-	borderOverlay->paintRequest(
-	) | rpl::on_next([=] {
-		const auto r = borderOverlay->rect();
-		if (r.width() < 20 || r.height() < 20) {
-			return;
-		}
-		const auto tSec = clock->elapsed() / 1000.0;
-		const auto textCol = st::windowFg->c;
-		const auto bright = textCol.lightness() < 128
-			? textCol.lighter(165)
-			: QColor(255, 255, 255);
-
-		const auto rectF = QRectF(r).adjusted(1.5, 1.5, -1.5, -1.5);
-		QPainterPath path;
-		path.addRoundedRect(rectF, kCornerRadius - 1.0, kCornerRadius - 1.0);
-
-		QConicalGradient grad(rectF.center(), std::fmod(tSec * 72.0, 360.0));
-		auto cMid = textCol;
-		cMid.setAlpha(210);
-		auto cPeak = bright;
-		cPeak.setAlpha(255);
-		auto cSoft = textCol;
-		cSoft.setAlpha(55);
-		grad.setColorAt(0.00, cPeak);
-		grad.setColorAt(0.18, cMid);
-		grad.setColorAt(0.45, cSoft);
-		grad.setColorAt(0.70, cMid);
-		grad.setColorAt(0.88, cPeak);
-		grad.setColorAt(1.00, cPeak);
-
-		QPainter p(borderOverlay);
-		p.setRenderHint(QPainter::Antialiasing, true);
-		p.setBrush(Qt::NoBrush);
-
-		// Soft outer glow stroke.
-		auto haloCol = textCol;
-		haloCol.setAlpha(45);
-		p.setPen(QPen(haloCol, 4.5));
-		p.drawPath(path);
-
-		// Crisp shimmering iridescent border in active text color.
-		p.setPen(QPen(QBrush(grad), 2.0));
-		p.drawPath(path);
-	}, borderOverlay->lifetime());
+	AttachFullWindowShimmerBorder(box);
 
 	const auto state = box->lifetime().make_state<Settings>(CurrentSettings());
 	const auto save = [=] {
@@ -197,6 +288,14 @@ void BuildSettingsBox(
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		ApplyLightTheme(window);
 		syncPresetState();
+	});
+	::Settings::AddButtonWithIcon(
+		container,
+		rpl::single(IsRussianUiLanguage()
+			? QString::fromUtf8("Журнал обновлений")
+			: u"Update Logs / Changelog"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		box->uiShow()->showBox(Box(BuildChangelogBox));
 	});
 
 	Ui::AddDivider(container);

@@ -84,6 +84,7 @@ struct State {
 	bool loaded = false;
 	bool paletteHooked = false;
 	bool applyingPalette = false;
+	bool switchingTheme = false;
 	Settings cached;
 	rpl::event_stream<> changes;
 	rpl::lifetime paletteLifetime;
@@ -350,45 +351,60 @@ void ResetCustomColorsForPreset() {
 void ApplyTheme(Window::Controller *window) {
 	ResetCustomColorsForPreset();
 	const auto path = ThemePath();
-	if (Window::Theme::IsNightMode()) {
-		Window::Theme::ApplyDefaultWithPath(path);
-		Window::Theme::KeepApplied();
-	} else if (window) {
-		Window::Theme::ToggleNightModeWithConfirmation(window, [=] {
-			Window::Theme::ToggleNightMode(path);
-			Window::Theme::KeepApplied();
-			ApplyCustomPaletteColors();
-		});
-		return;
+	auto &state = GlobalState();
+	const auto applyDark = [=] {
+		auto &st = GlobalState();
+		st.switchingTheme = true;
+		{
+			const auto guard = gsl::finally([&] {
+				st.switchingTheme = false;
+			});
+			if (Window::Theme::IsNightMode()) {
+				Window::Theme::ApplyDefaultWithPath(path);
+				Window::Theme::KeepApplied();
+			} else {
+				Window::Theme::ToggleNightMode(path);
+				Window::Theme::KeepApplied();
+			}
+		}
+		ApplyCustomPaletteColors();
+	};
+	if (Window::Theme::IsNightMode() || !window) {
+		applyDark();
 	} else {
-		Window::Theme::ToggleNightMode(path);
-		Window::Theme::KeepApplied();
+		Window::Theme::ToggleNightModeWithConfirmation(window, applyDark);
 	}
-	ApplyCustomPaletteColors();
 }
 
 void ApplyLightTheme(Window::Controller *window) {
 	ResetCustomColorsForPreset();
-	if (!Window::Theme::IsNightMode()) {
-		Window::Theme::ApplyDefaultWithPath(QString());
-		Window::Theme::KeepApplied();
-	} else if (window) {
-		Window::Theme::ToggleNightModeWithConfirmation(window, [=] {
-			Window::Theme::ToggleNightMode();
-			Window::Theme::KeepApplied();
-			ApplyCustomPaletteColors();
-		});
-		return;
+	const auto applyLight = [=] {
+		auto &st = GlobalState();
+		st.switchingTheme = true;
+		{
+			const auto guard = gsl::finally([&] {
+				st.switchingTheme = false;
+			});
+			if (!Window::Theme::IsNightMode()) {
+				Window::Theme::ApplyDefaultWithPath(QString());
+				Window::Theme::KeepApplied();
+			} else {
+				Window::Theme::ToggleNightMode(QString());
+				Window::Theme::KeepApplied();
+			}
+		}
+		ApplyCustomPaletteColors();
+	};
+	if (!Window::Theme::IsNightMode() || !window) {
+		applyLight();
 	} else {
-		Window::Theme::ToggleNightMode();
-		Window::Theme::KeepApplied();
+		Window::Theme::ToggleNightModeWithConfirmation(window, applyLight);
 	}
-	ApplyCustomPaletteColors();
 }
 
 void ApplyCustomPaletteColors() {
 	auto &state = GlobalState();
-	if (state.applyingPalette) {
+	if (state.applyingPalette || state.switchingTheme) {
 		return;
 	}
 	if (!state.paletteHooked) {
