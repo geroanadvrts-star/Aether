@@ -1,0 +1,82 @@
+/*
+ * This file is part of Aether, a Telegram Android fork.
+ */
+package com.aether.senta;
+
+import org.telegram.messenger.LocaleController;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+public final class SentaChangelog {
+    public static final class Entry {
+        public final String version;
+        public final String date;
+        public final List<String> itemsRu;
+        public final List<String> itemsEn;
+
+        public Entry(String version, String date, List<String> itemsRu, List<String> itemsEn) {
+            this.version = version;
+            this.date = date;
+            this.itemsRu = itemsRu;
+            this.itemsEn = itemsEn;
+        }
+    }
+
+    private static final List<Entry> ENTRIES = Arrays.asList(
+            new Entry(
+                    "v1.0.0",
+                    "2026-12-05",
+                    Arrays.asList(
+                            "Первый релиз Aether для Android (пакет com.aether.messenger, можно установить рядом с официальным Telegram).",
+                            "Кастомная иконка Aether с адаптивным обсидиановым фоном и светящимся кольцом.",
+                            "Визуальный движок .senta в чатах, списке чатов, новостях, настройках и профиле: космические частицы, 3D-параллакс от гироскопа, инерция скролла, сетка созвездий, падающие звёзды, импульс сообщений и аудиовизуализатор.",
+                            "Полноценные темы .senta Black (#000000 AMOLED), .senta Gray (графит #262A34) и .senta White (#FFFFFF).",
+                            "QoL-механики: Anti-Delete, секунды во времени (HH:MM:SS), User/Chat ID и DC, скрытие статуса «печатает...», скрытие историй и экспорт/импорт пресетов JSON."
+                    ),
+                    Arrays.asList(
+                            "Initial Aether Android release (package com.aether.messenger, installs side-by-side with official Telegram).",
+                            "Custom Aether adaptive app icon with obsidian glass background and glowing orbital halo.",
+                            ".senta visual engine across Chats, Dialogs, News Feed, Settings, and Profile: cosmic particles, Gyroscope 3D Parallax, Scroll Warp, Constellation Web, Shooting Stars, Message Send Pulse, and Audio Visualizer.",
+                            "Complete .senta Black (#000000 AMOLED), .senta Gray (graphite #262A34), and .senta White (#FFFFFF) themes.",
+                            "QoL features: Anti-Delete, seconds in timestamps (HH:MM:SS), User/Chat ID & DC, hide typing status, hide stories, and JSON preset export/import."
+                    )
+            )
+    );
+
+    private SentaChangelog() {
+    }
+
+    public static boolean isRussian() {
+        try {
+            Locale locale = LocaleController.getInstance().getCurrentLocale();
+            if (locale != null && locale.getLanguage() != null) {
+                return locale.getLanguage().toLowerCase(Locale.US).startsWith("ru");
+            }
+        } catch (Throwable ignored) {
+        }
+        return Locale.getDefault().getLanguage().toLowerCase(Locale.US).startsWith("ru");
+    }
+
+    public static List<Entry> entries() {
+        return ENTRIES;
+    }
+
+    public static String buildFormattedText() {
+        boolean ru = isRussian();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ENTRIES.size(); i++) {
+            Entry e = ENTRIES.get(i);
+            if (i > 0) {
+                sb.append("\n\n");
+            }
+            sb.append(e.version).append("  ·  ").append(e.date).append("\n");
+            List<String> list = ru ? e.itemsRu : e.itemsEn;
+            for (String item : list) {
+                sb.append("\n• ").append(item);
+            }
+        }
+        return sb.toString();
+    }
+}
