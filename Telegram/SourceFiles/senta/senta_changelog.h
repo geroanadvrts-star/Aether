@@ -20,6 +20,20 @@ struct ChangelogEntry {
 inline const std::vector<ChangelogEntry> &ChangelogEntries() {
 	static const std::vector<ChangelogEntry> kEntries = {
 		{
+			QString::fromUtf8("v1.0.2"),
+			QString::fromUtf8("2026-12-05"),
+			{
+				QString::fromUtf8("Фирменная иконка Aether (обсидиановый стеклянный сквиркл с серебряным бумажным самолётиком и светящимся орбитальным ореолом) для исполняемого файла, панели задач, трея и окна."),
+				QString::fromUtf8("Новая тёмно-серая графитовая тема .senta Gray Theme со светлым текстом и сохранением состояния между перезапусками."),
+				QString::fromUtf8("Ярко-белые цифры счётчиков непрочитанных сообщений в тёмных темах (Black и Gray) в едином стиле со счётчиками папок."),
+			},
+			{
+				QString::fromUtf8("Custom Aether desktop icon (obsidian glass squircle with silver paper-plane and glowing orbital halo) across executable, taskbar, tray, and window resources."),
+				QString::fromUtf8("New .senta Gray Theme dark-gray graphite preset with light text and persistent state across restarts."),
+				QString::fromUtf8("Bright white unread badge numbers in dark themes (Black & Gray), matching the folder sidebar badges."),
+			},
+		},
+		{
 			QString::fromUtf8("v1.0.1"),
 			QString::fromUtf8("2026-12-05"),
 			{

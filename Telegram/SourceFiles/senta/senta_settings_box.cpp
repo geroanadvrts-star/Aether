@@ -284,6 +284,13 @@ void BuildSettingsBox(
 	});
 	::Settings::AddButtonWithIcon(
 		container,
+		rpl::single(u"Apply .senta Gray Theme"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		ApplyGrayTheme(window);
+		syncPresetState();
+	});
+	::Settings::AddButtonWithIcon(
+		container,
 		rpl::single(u"Apply .senta White Theme"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		ApplyLightTheme(window);

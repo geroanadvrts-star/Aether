@@ -1243,7 +1243,7 @@ void PaintChatBackground(
 	p.save();
 	p.setClipRect(clip);
 	const auto isDark = IsDarkPalette();
-	p.fillRect(clip, isDark ? QColor(0, 0, 0) : st::windowBg->c);
+	p.fillRect(clip, st::windowBg->c);
 	const auto tSec = mgr.elapsedSeconds();
 	const auto *win = widget->window();
 	const auto winOffset = win ? QPointF(widget->mapTo(win, QPoint(0, 0))) : QPointF();
@@ -1457,7 +1457,10 @@ void PaintRoundedGlassCard(
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing, true);
 	p.setClipPath(clipPath);
-	p.fillRect(area, isDark ? QColor(8, 10, 14, 210) : QColor(242, 246, 253, 225));
+	auto cardBg = isDark
+		? (st::windowBg->c.lightness() > 10 ? QColor(28, 31, 38, 220) : QColor(8, 10, 14, 210))
+		: QColor(242, 246, 253, 225);
+	p.fillRect(area, cardBg);
 	state.paintGlows(p, tSec, settings, isDark ? 0.65 : 0.90, 0.0, winOffset, winSize);
 
 	if (winSize.width() > 0 && winSize.height() > 0) {

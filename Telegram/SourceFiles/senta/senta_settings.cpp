@@ -55,6 +55,7 @@ constexpr auto kKeyCursorColor = std::string_view("senta_cursor_color");
 constexpr auto kKeyVisColor = std::string_view("senta_vis_color");
 constexpr auto kKeyTextColor = std::string_view("senta_text_color");
 constexpr auto kKeyBadgeColor = std::string_view("senta_badge_color");
+constexpr auto kKeyGrayTheme = std::string_view("senta_gray_theme");
 
 QString NormalizeHexColor(const QString &raw) {
 	const auto trimmed = raw.trimmed();
@@ -171,6 +172,7 @@ void EnsureLoaded(State &state) {
 	s.visualizerColor = readStr(kKeyVisColor);
 	s.customTextColor = readStr(kKeyTextColor);
 	s.customBadgeColor = readStr(kKeyBadgeColor);
+	s.grayTheme = prefs.readPref<bool>(kKeyGrayTheme, s.grayTheme);
 	state.cached = ClampSettings(std::move(s));
 }
 
@@ -224,6 +226,7 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<QByteArray>(kKeyVisColor, clean.visualizerColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyTextColor, clean.customTextColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyBadgeColor, clean.customBadgeColor.toUtf8());
+		prefs.writePref<bool>(kKeyGrayTheme, clean.grayTheme);
 		Core::App().saveSettingsDelayed();
 	}
 	ApplyCustomPaletteColors();
@@ -271,6 +274,7 @@ QByteArray ExportSettingsJson() {
 	obj[u"visualizerColor"_q] = s.visualizerColor;
 	obj[u"customTextColor"_q] = s.customTextColor;
 	obj[u"customBadgeColor"_q] = s.customBadgeColor;
+	obj[u"grayTheme"_q] = s.grayTheme;
 	return QJsonDocument(obj).toJson(QJsonDocument::Indented);
 }
 
@@ -329,6 +333,7 @@ bool ImportSettingsJson(const QByteArray &data) {
 	readStr(u"visualizerColor"_q, s.visualizerColor);
 	readStr(u"customTextColor"_q, s.customTextColor);
 	readStr(u"customBadgeColor"_q, s.customBadgeColor);
+	readBool(u"grayTheme"_q, s.grayTheme);
 	SaveSettings(s);
 	return true;
 }
@@ -337,7 +342,7 @@ QString ThemePath() {
 	return kThemePath.utf16();
 }
 
-void ResetCustomColorsForPreset() {
+void ResetCustomColorsForPreset(bool grayTheme = false) {
 	auto s = CurrentSettings();
 	s.glowColor.clear();
 	s.specColor.clear();
@@ -345,11 +350,12 @@ void ResetCustomColorsForPreset() {
 	s.visualizerColor.clear();
 	s.customTextColor.clear();
 	s.customBadgeColor.clear();
+	s.grayTheme = grayTheme;
 	SaveSettings(s);
 }
 
 void ApplyTheme(Window::Controller *window) {
-	ResetCustomColorsForPreset();
+	ResetCustomColorsForPreset(false);
 	const auto path = ThemePath();
 	const auto applyDark = [=] {
 		auto &st = GlobalState();
@@ -375,8 +381,35 @@ void ApplyTheme(Window::Controller *window) {
 	}
 }
 
+void ApplyGrayTheme(Window::Controller *window) {
+	ResetCustomColorsForPreset(true);
+	const auto path = ThemePath();
+	const auto applyGray = [=] {
+		auto &st = GlobalState();
+		st.switchingTheme = true;
+		{
+			const auto guard = gsl::finally([&] {
+				st.switchingTheme = false;
+			});
+			if (Window::Theme::IsNightMode()) {
+				Window::Theme::ApplyDefaultWithPath(path);
+				Window::Theme::KeepApplied();
+			} else {
+				Window::Theme::ToggleNightMode(path);
+				Window::Theme::KeepApplied();
+			}
+		}
+		ApplyCustomPaletteColors();
+	};
+	if (Window::Theme::IsNightMode() || !window) {
+		applyGray();
+	} else {
+		Window::Theme::ToggleNightModeWithConfirmation(window, applyGray);
+	}
+}
+
 void ApplyLightTheme(Window::Controller *window) {
-	ResetCustomColorsForPreset();
+	ResetCustomColorsForPreset(false);
 	const auto applyLight = [=] {
 		auto &st = GlobalState();
 		st.switchingTheme = true;
@@ -445,6 +478,91 @@ void ApplyCustomPaletteColors() {
 			setKey(key, c);
 		}
 	};
+
+	// Night Mode: always keep unread badge numbers crisp white (matching folder badges),
+	// and apply the complete dark-gray graphite palette when .senta Gray Theme is active.
+	if (Window::Theme::IsNightMode()) {
+		setKey("dialogsUnreadFg", QColor(255, 255, 255));
+		setKey("dialogsUnreadFgOver", QColor(255, 255, 255));
+		setKey("dialogsUnreadFgActive", QColor(255, 255, 255));
+		setKey("sideBarBadgeFg", QColor(255, 255, 255));
+
+		if (s.grayTheme) {
+			// Surfaces & windows (dark graphite gray)
+			setKey("windowBg", QColor(22, 24, 29));
+			setKey("windowBgOver", QColor(31, 34, 42));
+			setKey("windowBgRipple", QColor(40, 44, 54));
+			setKey("windowFg", QColor(236, 239, 244));
+			setKey("windowFgOver", QColor(255, 255, 255));
+			setKey("windowBoldFg", QColor(245, 247, 250));
+			setKey("windowBoldFgOver", QColor(255, 255, 255));
+			setKey("windowSubTextFg", QColor(148, 160, 178));
+			setKey("windowSubTextFgOver", QColor(180, 190, 205));
+			setKey("titleBg", QColor(22, 24, 29));
+			setKey("titleBgActive", QColor(22, 24, 29));
+			setKey("titleFg", QColor(148, 160, 178));
+			setKey("titleFgActive", QColor(245, 247, 250));
+			setKey("topBarBg", QColor(22, 24, 29));
+			setKey("historyComposeAreaBg", QColor(22, 24, 29));
+			setKey("historyComposeAreaFg", QColor(236, 239, 244));
+			setKey("mediaPlayerBg", QColor(22, 24, 29));
+			setKey("emojiPanBg", QColor(24, 27, 33));
+			setKey("emojiPanCategories", QColor(19, 21, 26));
+			setKey("mainMenuBg", QColor(22, 24, 29));
+			setKey("mainMenuCoverBg", QColor(30, 33, 41));
+			setKey("mainMenuCoverFg", QColor(245, 247, 250));
+			setKey("boxBg", QColor(25, 28, 34));
+			setKey("boxTitleFg", QColor(245, 247, 250));
+			setKey("boxTextFg", QColor(236, 239, 244));
+
+			// Dialogs list
+			setKey("dialogsBg", QColor(22, 24, 29));
+			setKey("dialogsBgOver", QColor(30, 34, 42));
+			setKey("dialogsBgRipple", QColor(39, 44, 54));
+			setKey("dialogsBgActive", QColor(37, 43, 54));
+			setKey("dialogsNameFg", QColor(240, 243, 247));
+			setKey("dialogsNameFgOver", QColor(255, 255, 255));
+			setKey("dialogsNameFgActive", QColor(255, 255, 255));
+			setKey("dialogsTextFg", QColor(150, 161, 178));
+			setKey("dialogsTextFgOver", QColor(178, 188, 203));
+			setKey("dialogsTextFgActive", QColor(197, 206, 219));
+			setKey("dialogsDateFg", QColor(133, 145, 163));
+			setKey("dialogsDateFgOver", QColor(160, 172, 190));
+			setKey("dialogsDateFgActive", QColor(175, 186, 204));
+			setKey("dialogsUnreadBg", QColor(75, 89, 112));
+			setKey("dialogsUnreadBgOver", QColor(88, 104, 130));
+			setKey("dialogsUnreadBgActive", QColor(88, 104, 130));
+			setKey("dialogsUnreadBgMuted", QColor(47, 53, 66));
+			setKey("dialogsUnreadBgMutedOver", QColor(59, 66, 82));
+			setKey("dialogsUnreadBgMutedActive", QColor(59, 66, 82));
+
+			// Message bubbles & service pills
+			setKey("msgInBg", QColor(32, 36, 44));
+			setKey("msgInBgSelected", QColor(44, 52, 66));
+			setKey("msgOutBg", QColor(42, 49, 62));
+			setKey("msgOutBgSelected", QColor(55, 65, 84));
+			setKey("msgServiceBg", QColor(30, 34, 42, 215));
+			setKey("msgServiceBgSelected", QColor(44, 51, 64, 230));
+			setKey("msgServiceFg", QColor(216, 222, 233));
+			setKey("historyTextInFg", QColor(236, 239, 244));
+			setKey("historyTextOutFg", QColor(236, 239, 244));
+			setKey("msgInDateFg", QColor(142, 153, 171));
+			setKey("msgOutDateFg", QColor(157, 169, 188));
+
+			// Folders sidebar
+			setKey("sideBarBg", QColor(20, 22, 27));
+			setKey("sideBarBgActive", QColor(35, 40, 51));
+			setKey("sideBarBgRipple", QColor(44, 50, 64));
+			setKey("sideBarTextFg", QColor(148, 160, 178));
+			setKey("sideBarTextFgActive", QColor(245, 247, 250));
+			setKey("sideBarIconFg", QColor(148, 160, 178));
+			setKey("sideBarIconFgActive", QColor(245, 247, 250));
+			setKey("sideBarBadgeBg", QColor(75, 89, 112));
+			setKey("sideBarBadgeBgActive", QColor(88, 104, 130));
+			setKey("sideBarBadgeBgMuted", QColor(47, 53, 66));
+			setKey("sideBarBadgeBgMutedActive", QColor(59, 66, 82));
+		}
+	}
 
 	// Complete cohesive Light Mode (.senta White) palette across all surfaces.
 	if (!Window::Theme::IsNightMode()) {

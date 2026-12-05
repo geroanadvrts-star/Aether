@@ -2,6 +2,18 @@
 
 История обновлений настольного клиента **Aether** (форк Telegram Desktop с визуальным движком `.senta`).
 
+## v1.0.2 — 2026-12-05
+
+### Русский
+- Фирменная иконка **Aether** (обсидиановый стеклянный сквиркл с серебряным бумажным самолётиком и светящимся орбитальным ореолом) для исполняемого файла, панели задач, трея и окна.
+- Новая тёмно-серая графитовая тема **`.senta Gray Theme`** со светлым текстом и сохранением состояния между перезапусками.
+- Ярко-белые цифры счётчиков непрочитанных сообщений в тёмных темах (Black и Gray) в едином стиле со счётчиками папок.
+
+### English
+- Custom **Aether** desktop icon (obsidian glass squircle with silver paper-plane and glowing orbital halo) across executable, taskbar, tray, and window resources.
+- New **`.senta Gray Theme`** dark-gray graphite preset with light text and persistent state across restarts.
+- Bright white unread badge numbers in dark themes (Black & Gray), matching the folder sidebar badges.
+
 ## v1.0.1 — 2026-12-05
 
 ### Русский

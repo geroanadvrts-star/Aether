@@ -60,6 +60,7 @@ struct Settings {
 	QString visualizerColor;      // #RRGGBB or empty = auto
 	QString customTextColor;      // #RRGGBB or empty = auto
 	QString customBadgeColor;     // #RRGGBB or empty = auto
+	bool grayTheme = false;       // dark-gray graphite preset when in Night Mode
 };
 
 [[nodiscard]] Settings CurrentSettings();
@@ -71,6 +72,7 @@ void SaveSettings(const Settings &settings);
 
 [[nodiscard]] QString ThemePath();
 void ApplyTheme(Window::Controller *window = nullptr);
+void ApplyGrayTheme(Window::Controller *window = nullptr);
 void ApplyLightTheme(Window::Controller *window = nullptr);
 void ApplyCustomPaletteColors();
 
