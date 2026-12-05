@@ -14,6 +14,7 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
@@ -22,8 +23,18 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
 
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QTimer>
 #include <QtGui/QColor>
+#include <QtGui/QConicalGradient>
+#include <QtGui/QCursor>
 #include <QtGui/QPainter>
+#include <QtGui/QPainterPath>
+#include <QtGui/QRegion>
+#include <QtWidgets/QFileDialog>
+
+#include <cmath>
 
 namespace Senta {
 namespace {
@@ -80,6 +91,80 @@ void BuildSettingsBox(
 		not_null<Ui::GenericBox*> box,
 		Window::Controller *window) {
 	box->setTitle(rpl::single(u".senta Visuals"_q));
+	box->setWidth(520);
+
+	// Rounded corners + animated shimmering border tinted by the active text color.
+	constexpr auto kCornerRadius = 16.0;
+	const auto borderOverlay = Ui::CreateChild<Ui::RpWidget>(box.get());
+	borderOverlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+	borderOverlay->show();
+
+	const auto clock = box->lifetime().make_state<QElapsedTimer>();
+	clock->start();
+	const auto animTimer = box->lifetime().make_state<QTimer>();
+	animTimer->setInterval(16);
+	QObject::connect(animTimer, &QTimer::timeout, borderOverlay, [=] {
+		if (borderOverlay->isVisible()) {
+			borderOverlay->update();
+		}
+	});
+	animTimer->start();
+
+	box->sizeValue(
+	) | rpl::on_next([=](QSize size) {
+		borderOverlay->setGeometry(QRect(QPoint(0, 0), size));
+		borderOverlay->raise();
+		if (size.width() > 0 && size.height() > 0) {
+			QPainterPath maskPath;
+			maskPath.addRoundedRect(QRectF(0, 0, size.width(), size.height()), kCornerRadius, kCornerRadius);
+			box->setMask(QRegion(maskPath.toFillPolygon().toPolygon()));
+		}
+	}, borderOverlay->lifetime());
+
+	borderOverlay->paintRequest(
+	) | rpl::on_next([=] {
+		const auto r = borderOverlay->rect();
+		if (r.width() < 20 || r.height() < 20) {
+			return;
+		}
+		const auto tSec = clock->elapsed() / 1000.0;
+		const auto textCol = st::windowFg->c;
+		const auto bright = textCol.lightness() < 128
+			? textCol.lighter(165)
+			: QColor(255, 255, 255);
+
+		const auto rectF = QRectF(r).adjusted(1.5, 1.5, -1.5, -1.5);
+		QPainterPath path;
+		path.addRoundedRect(rectF, kCornerRadius - 1.0, kCornerRadius - 1.0);
+
+		QConicalGradient grad(rectF.center(), std::fmod(tSec * 72.0, 360.0));
+		auto cMid = textCol;
+		cMid.setAlpha(210);
+		auto cPeak = bright;
+		cPeak.setAlpha(255);
+		auto cSoft = textCol;
+		cSoft.setAlpha(55);
+		grad.setColorAt(0.00, cPeak);
+		grad.setColorAt(0.18, cMid);
+		grad.setColorAt(0.45, cSoft);
+		grad.setColorAt(0.70, cMid);
+		grad.setColorAt(0.88, cPeak);
+		grad.setColorAt(1.00, cPeak);
+
+		QPainter p(borderOverlay);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		p.setBrush(Qt::NoBrush);
+
+		// Soft outer glow stroke.
+		auto haloCol = textCol;
+		haloCol.setAlpha(45);
+		p.setPen(QPen(haloCol, 4.5));
+		p.drawPath(path);
+
+		// Crisp shimmering iridescent border in active text color.
+		p.setPen(QPen(QBrush(grad), 2.0));
+		p.drawPath(path);
+	}, borderOverlay->lifetime());
 
 	const auto state = box->lifetime().make_state<Settings>(CurrentSettings());
 	const auto save = [=] {
@@ -88,17 +173,30 @@ void BuildSettingsBox(
 
 	const auto container = box->verticalLayout();
 
+	struct ColorSwatchRow {
+		Fn<void()> refresh;
+	};
+	const auto swatchRows = box->lifetime().make_state<std::vector<ColorSwatchRow>>();
+	const auto syncPresetState = [=] {
+		*state = CurrentSettings();
+		for (const auto &row : *swatchRows) {
+			row.refresh();
+		}
+	};
+
 	::Settings::AddButtonWithIcon(
 		container,
 		rpl::single(u"Apply .senta Black Theme"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		ApplyTheme(window);
+		syncPresetState();
 	});
 	::Settings::AddButtonWithIcon(
 		container,
 		rpl::single(u"Apply .senta White Theme"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		ApplyLightTheme(window);
+		syncPresetState();
 	});
 
 	Ui::AddDivider(container);
@@ -220,15 +318,56 @@ void BuildSettingsBox(
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddDivider(container);
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Cursor Halo Particles"_q));
+	Ui::AddSubsectionTitle(container, rpl::single(u"Cursor Effect"_q));
 
-	addToggle(u"Enable cursor halo field"_q, state->cursorFieldEnabled, [=](bool v) {
-		state->cursorFieldEnabled = v;
+	const auto cursorEffectName = [](CursorEffect effect) -> QString {
+		switch (effect) {
+		case CursorEffect::None: return u"None"_q;
+		case CursorEffect::AntigravityHalo: return u"Antigravity Halo"_q;
+		case CursorEffect::ConstellationWeb: return u"Constellation Web"_q;
+		case CursorEffect::OrbitalVortex: return u"Orbital Vortex"_q;
+		case CursorEffect::SonarRipples: return u"Sonar Ripples"_q;
+		case CursorEffect::CometTrail: return u"Comet Trail"_q;
+		case CursorEffect::MagneticMatrix: return u"Magnetic Matrix"_q;
+		}
+		return u"Antigravity Halo"_q;
+	};
+	const auto effectLabel = box->lifetime().make_state<rpl::variable<QString>>(
+		u"Effect: "_q + cursorEffectName(state->cursorEffect) + u"  ▾"_q);
+	const auto effectMenu = box->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+	const auto effectButton = ::Settings::AddButtonWithIcon(
+		container,
+		effectLabel->value(),
+		st::settingsButtonNoIcon);
+	effectButton->setClickedCallback([=] {
+		*effectMenu = base::make_unique_q<Ui::PopupMenu>(
+			box.get(),
+			st::popupMenuWithIcons);
+		const std::array<CursorEffect, 7> options = {
+			CursorEffect::None,
+			CursorEffect::AntigravityHalo,
+			CursorEffect::ConstellationWeb,
+			CursorEffect::OrbitalVortex,
+			CursorEffect::SonarRipples,
+			CursorEffect::CometTrail,
+			CursorEffect::MagneticMatrix,
+		};
+		for (const auto opt : options) {
+			const auto title = (opt == state->cursorEffect)
+				? (u"✓ "_q + cursorEffectName(opt))
+				: cursorEffectName(opt);
+			(*effectMenu)->addAction(title, [=] {
+				state->cursorEffect = opt;
+				*effectLabel = u"Effect: "_q + cursorEffectName(opt) + u"  ▾"_q;
+				save();
+			});
+		}
+		(*effectMenu)->popup(QCursor::pos());
 	});
 
 	AddIntSlider(
 		container,
-		u"Halo particle density"_q,
+		u"Effect particle density"_q,
 		15,
 		100,
 		5,
@@ -238,7 +377,7 @@ void BuildSettingsBox(
 
 	AddIntSlider(
 		container,
-		u"Halo particle size"_q,
+		u"Effect particle size"_q,
 		40,
 		200,
 		5,
@@ -324,11 +463,6 @@ void BuildSettingsBox(
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Custom Colors (Light & Dark)"_q));
 
-	struct ColorSwatchRow {
-		Fn<void()> refresh;
-	};
-	const auto swatchRows = box->lifetime().make_state<std::vector<ColorSwatchRow>>();
-
 	const auto addColorPickerRow = [&](
 			const QString &label,
 			const QColor &defaultDark,
@@ -410,7 +544,13 @@ void BuildSettingsBox(
 		[=] { return state->glowColor; },
 		[=](QString v) { state->glowColor = std::move(v); });
 	addColorPickerRow(
-		u"Cursor halo color"_q,
+		u"Spec & particles color"_q,
+		QColor(255, 255, 255),
+		QColor(80, 125, 210),
+		[=] { return state->specColor; },
+		[=](QString v) { state->specColor = std::move(v); });
+	addColorPickerRow(
+		u"Cursor effect color"_q,
 		QColor(255, 255, 255),
 		QColor(59, 130, 246),
 		[=] { return state->cursorFieldColor; },
@@ -439,6 +579,7 @@ void BuildSettingsBox(
 		rpl::single(u"Reset Custom Colors to Auto"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		state->glowColor.clear();
+		state->specColor.clear();
 		state->cursorFieldColor.clear();
 		state->visualizerColor.clear();
 		state->customTextColor.clear();
@@ -457,10 +598,68 @@ void BuildSettingsBox(
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddDivider(container);
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Extras"_q));
+	Ui::AddSubsectionTitle(container, rpl::single(u"Extras & QoL"_q));
 
 	addToggle(u"Keep deleted messages (Anti-Delete)"_q, state->keepDeletedMessages, [=](bool v) {
 		state->keepDeletedMessages = v;
+	});
+	addToggle(u"Show seconds in message time (HH:MM:SS)"_q, state->showSecondsInTime, [=](bool v) {
+		state->showSecondsInTime = v;
+	});
+	addToggle(u"Show User / Chat ID & DC in profile"_q, state->showPeerIds, [=](bool v) {
+		state->showPeerIds = v;
+	});
+	addToggle(u"Hide \"typing...\" status"_q, state->hideTypingStatus, [=](bool v) {
+		state->hideTypingStatus = v;
+	});
+	addToggle(u"Hide Stories bar in chat list"_q, state->hideStories, [=](bool v) {
+		state->hideStories = v;
+	});
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Presets (JSON)"_q));
+
+	::Settings::AddButtonWithIcon(
+		container,
+		rpl::single(u"Export .senta Preset (.json)"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		const auto path = QFileDialog::getSaveFileName(
+			box.get(),
+			u"Export .senta Preset"_q,
+			u"herogram-senta-preset.json"_q,
+			u"JSON Files (*.json)"_q);
+		if (path.isEmpty()) {
+			return;
+		}
+		QFile f(path);
+		if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			f.write(ExportSettingsJson());
+			f.close();
+			box->uiShow()->showToast(u"Preset exported!"_q);
+		}
+	});
+
+	::Settings::AddButtonWithIcon(
+		container,
+		rpl::single(u"Import .senta Preset (.json)"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		const auto path = QFileDialog::getOpenFileName(
+			box.get(),
+			u"Import .senta Preset"_q,
+			QString(),
+			u"JSON Files (*.json)"_q);
+		if (path.isEmpty()) {
+			return;
+		}
+		QFile f(path);
+		if (f.open(QIODevice::ReadOnly) && ImportSettingsJson(f.readAll())) {
+			box->uiShow()->showToast(u"Preset imported!"_q);
+			box->closeBox();
+		} else {
+			box->uiShow()->showToast(u"Invalid preset file"_q);
+		}
 	});
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);

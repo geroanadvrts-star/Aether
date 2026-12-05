@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_report.h"
 #include "api/api_statistics.h"
 #include "apiwrap.h"
+#include "senta/senta_settings.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
@@ -1682,6 +1683,28 @@ BlockPart DetailsFiller::makeInfo() {
 				}
 			});
 	};
+	if (Senta::CurrentSettings().showPeerIds) {
+		const auto idText = [&]() -> QString {
+			if (const auto u = _peer->asUser()) {
+				return QString::number(peerToUser(u->id).bare);
+			} else if (const auto ch = _peer->asChannel()) {
+				return u"-100"_q + QString::number(peerToChannel(ch->id).bare);
+			} else if (const auto c = _peer->asChat()) {
+				return u"-"_q + QString::number(peerToChat(c->id).bare);
+			}
+			return QString::number(_peer->id.value);
+		}();
+		const auto dcId = _peer->session().mainDcId();
+		const auto display = (dcId > 0)
+			? (idText + u" · DC"_q + QString::number(dcId))
+			: idText;
+		addInfoOneLine(
+			rpl::single(u"ID / DC"_q),
+			rpl::single(TextWithEntities{ display }),
+			u"Copy ID"_q,
+			st::infoProfileLabeledPadding,
+			st::popupMenuWithIcons);
+	}
 	if (const auto user = _peer->asUser()) {
 		if (user->session().supportMode()) {
 			addInfoLineGeneric(

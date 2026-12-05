@@ -68,6 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwindow.h"
 #include "media/stories/media_stories_post.h"
 #include "senta/senta_scene.h"
+#include "senta/senta_settings.h"
 #include "storage/storage_account.h"
 #include "storage/storage_domain.h"
 #include "storage/storage_media_prepare.h"
@@ -1572,6 +1573,11 @@ void Widget::setupStories() {
 		_scroll->viewportEvent(e);
 	}, _stories->lifetime());
 
+	Senta::SettingsChanges(
+	) | rpl::on_next([=] {
+		updateStoriesVisibility();
+	}, _stories->lifetime());
+
 	if (!Core::App().settings().storiesClickTooltipHidden()) {
 		// Don't create tooltip
 		// until storiesClickTooltipHidden can be returned to false.
@@ -2840,6 +2846,7 @@ void Widget::updateStoriesVisibility(anim::type animated) {
 	const auto pulledDown = _scroll->position().overscroll
 		< -st::dialogsFilterSkip;
 	const auto hiddenInstant = _showAnimation
+		|| Senta::CurrentSettings().hideStories
 		|| _openedForum
 		|| _openedCommunity
 		|| showingSuggestionsDuringWidthAnimation()

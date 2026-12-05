@@ -510,12 +510,15 @@ void BottomInfo::layoutDateText() {
 	const auto deletedPrefix = (_data.flags & Data::Flag::Deleted)
 		? u"deleted · "_q
 		: QString();
+	const auto timeText = Senta::CurrentSettings().showSecondsInTime
+		? _data.date.time().toString(u"HH:mm:ss"_q)
+		: QLocale().toString(_data.date.time(), QLocale::ShortFormat);
 	const auto date = deletedPrefix + (editedPrimary
 		? FormatEditedDate(_data.date, _data.editedDate)
 		: edited + ((_data.flags
 			& (Data::Flag::ForwardedDate | Data::Flag::FullDate))
 		? Ui::FormatDateTimeSavedFrom(_data.date)
-		: QLocale().toString(_data.date.time(), QLocale::ShortFormat)));
+		: timeText));
 	const auto afterAuthor = prefix + date;
 	const auto afterAuthorWidth = st::msgDateFont->width(afterAuthor);
 	const auto authorWidth = st::msgDateFont->width(author);

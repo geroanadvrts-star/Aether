@@ -23,6 +23,7 @@ This file is part of Herogram, a Telegram Desktop fork.
 
 #include <array>
 #include <cmath>
+#include <deque>
 #include <random>
 #include <vector>
 
@@ -78,10 +79,14 @@ QColor ResolveVisualizerColor(const Settings &s, bool isDark) {
 		isDark ? QColor(255, 255, 255) : QColor(37, 99, 235));
 }
 
-QColor ResolveParticleColor(const Settings &s, bool isDark) {
+QColor ResolveSpecColor(const Settings &s, bool isDark) {
 	return ParseOrDefault(
-		s.glowColor,
-		isDark ? QColor(255, 255, 255) : QColor(100, 135, 200));
+		s.specColor,
+		isDark ? QColor(255, 255, 255) : QColor(80, 125, 210));
+}
+
+QColor ResolveParticleColor(const Settings &s, bool isDark) {
+	return ResolveSpecColor(s, isDark);
 }
 
 struct AmbientGlow {
@@ -187,12 +192,14 @@ public:
 			const QString &text,
 			int glowIntensity,
 			int pixelSize,
-			qreal dpr) {
+			qreal dpr,
+			const QColor &textColor) {
 		const auto safeDpr = std::max<qreal>(1.0, dpr);
 		if (!_logo.isNull()
 			&& _logoText == text
 			&& _logoGlow == glowIntensity
 			&& _logoPixelSize == pixelSize
+			&& _logoColor == textColor
 			&& std::abs(_logoDpr - safeDpr) < 0.01) {
 			return _logo;
 		}
@@ -220,8 +227,10 @@ public:
 		const auto baselineY = kPad + fm.ascent();
 		const auto g = std::clamp(glowIntensity / 100.0, 0.0, 1.0);
 		if (g > 0.005) {
-			const auto glowAlpha = int(std::lround(std::clamp(50.0 * g, 0.0, 95.0)));
-			p.setPen(QColor(255, 255, 255, glowAlpha));
+			const auto glowAlpha = int(std::lround(std::clamp(44.0 * g, 0.0, 88.0)));
+			auto glowCol = textColor;
+			glowCol.setAlpha(glowAlpha);
+			p.setPen(glowCol);
 			for (const auto dx : { -1.5, 0.0, 1.5 }) {
 				for (const auto dy : { -1.5, 0.0, 1.5 }) {
 					if (dx != 0.0 || dy != 0.0) {
@@ -230,13 +239,16 @@ public:
 				}
 			}
 		}
-		p.setPen(QColor(255, 255, 255, 250));
+		auto mainCol = textColor;
+		mainCol.setAlpha(250);
+		p.setPen(mainCol);
 		p.drawText(QPointF(kPad, baselineY), text);
 
 		_logo = pm;
 		_logoText = text;
 		_logoGlow = glowIntensity;
 		_logoPixelSize = pixelSize;
+		_logoColor = textColor;
 		_logoDpr = safeDpr;
 		return _logo;
 	}
@@ -286,6 +298,7 @@ private:
 	QString _logoText;
 	int _logoGlow = -1;
 	int _logoPixelSize = 0;
+	QColor _logoColor;
 	qreal _logoDpr = 1.0;
 
 };
@@ -400,7 +413,7 @@ public:
 			}
 		}
 
-		if (settings.cursorFieldEnabled && cursorLocal.has_value()) {
+		if (settings.cursorEffect != CursorEffect::None && cursorLocal.has_value()) {
 			if (!_ringInitialized) {
 				_ringPos = *cursorLocal;
 				_ringInitialized = true;
@@ -411,8 +424,17 @@ public:
 				_ringPos += (*cursorLocal - _ringPos) * follow;
 			}
 			_ringPresence = std::min(1.0, _ringPresence + dt * 4.5);
+			if (settings.cursorEffect == CursorEffect::CometTrail) {
+				_trail.push_front({ _ringPos, tSec });
+				while (_trail.size() > 36) {
+					_trail.pop_back();
+				}
+			}
 		} else {
 			_ringPresence = std::max(0.0, _ringPresence - dt * 2.2);
+			if (_ringPresence <= 0.01) {
+				_trail.clear();
+			}
 		}
 	}
 
@@ -516,49 +538,233 @@ public:
 			QPainter &p,
 			double tSec,
 			const Settings &settings) const {
-		if (!settings.cursorFieldEnabled || _ringPresence <= 0.01 || _width <= 0 || _height <= 0) {
+		if (settings.cursorEffect == CursorEffect::None
+			|| _ringPresence <= 0.01
+			|| _width <= 0
+			|| _height <= 0) {
 			return;
 		}
 		const auto densityNorm = std::clamp(settings.cursorFieldDensity, 15, 100) / 100.0;
-		const auto cell = 64.0 - densityNorm * 42.0; // 15% -> ~58px (sparse), 100% -> 22px (dense)
 		const auto sizeScale = std::clamp(settings.cursorFieldSize, 40, 200) / 100.0;
-		constexpr auto kMaxR = 590.0;
+		const auto haloBase = ResolveHaloColor(settings, IsDarkPalette());
 		const auto rx = _ringPos.x();
 		const auto ry = _ringPos.y();
 
-		const auto minCx = std::max(0, int(std::floor((rx - kMaxR) / cell)));
-		const auto maxCx = std::min(int(std::ceil(_width / cell)), int(std::ceil((rx + kMaxR) / cell)));
-		const auto minCy = std::max(0, int(std::floor((ry - kMaxR) / cell)));
-		const auto maxCy = std::min(int(std::ceil(_height / cell)), int(std::ceil((ry + kMaxR) / cell)));
-
-		const auto haloBase = ResolveHaloColor(settings, IsDarkPalette());
-
 		p.save();
 		p.setRenderHint(QPainter::Antialiasing, true);
-		p.setBrush(Qt::NoBrush);
 
+		if (settings.cursorEffect == CursorEffect::SonarRipples) {
+			p.setBrush(Qt::NoBrush);
+			const auto ringCount = std::clamp(int(std::lround(3 + densityNorm * 5.0)), 3, 8);
+			const auto maxR = 360.0 * (0.7 + 0.45 * sizeScale);
+			QPen pen;
+			for (auto i = 0; i < ringCount; ++i) {
+				const auto phase = std::fmod(tSec * 0.42 + double(i) / double(ringCount), 1.0);
+				const auto r = 18.0 + phase * maxR;
+				const auto fade = std::sin(phase * 3.14159265358979323846) * (1.0 - phase * 0.45);
+				const auto alpha = int(std::lround(std::clamp(fade * _ringPresence * 0.85, 0.0, 0.92) * 255.0));
+				if (alpha <= 2) {
+					continue;
+				}
+				pen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), alpha));
+				pen.setWidthF(std::max(1.0, (2.2 - phase * 1.1) * sizeScale));
+				p.setPen(pen);
+				p.drawEllipse(QPointF(rx, ry), r, r);
+			}
+			p.restore();
+			return;
+		}
+
+		if (settings.cursorEffect == CursorEffect::CometTrail) {
+			if (_trail.size() >= 2) {
+				QPen pen;
+				pen.setCapStyle(Qt::RoundCap);
+				const auto count = int(_trail.size());
+				for (auto i = 0; i < count - 1; ++i) {
+					const auto frac = 1.0 - double(i) / double(count - 1);
+					const auto alpha = int(std::lround(std::clamp(frac * frac * _ringPresence * 0.92, 0.0, 0.95) * 255.0));
+					pen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), alpha));
+					pen.setWidthF(std::max(1.0, (1.2 + 7.5 * frac) * sizeScale));
+					p.setPen(pen);
+					p.drawLine(_trail[i].pos, _trail[i + 1].pos);
+				}
+				// Subtle sparkling embers along the comet tail.
+				const auto sparkStep = std::max(1, int(std::lround(4.0 - densityNorm * 2.5)));
+				p.setPen(Qt::NoPen);
+				for (auto i = 0; i < count; i += sparkStep) {
+					const auto frac = 1.0 - double(i) / double(count);
+					const auto ox = (HashUnit(i, int(tSec * 12), 7) - 0.5) * 26.0 * (1.0 - frac * 0.5);
+					const auto oy = (HashUnit(i, int(tSec * 12), 19) - 0.5) * 26.0 * (1.0 - frac * 0.5);
+					const auto sr = std::max(1.0, (1.2 + 2.2 * frac) * sizeScale);
+					const auto sa = int(std::lround(std::clamp(frac * _ringPresence * 0.85, 0.0, 0.92) * 255.0));
+					p.setBrush(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), sa));
+					p.drawEllipse(_trail[i].pos + QPointF(ox, oy), sr, sr);
+				}
+			}
+			p.restore();
+			return;
+		}
+
+		if (settings.cursorEffect == CursorEffect::ConstellationWeb) {
+			const auto cell = 92.0 - densityNorm * 46.0;
+			constexpr auto kMaxR = 300.0;
+			const auto minCx = std::max(0, int(std::floor((rx - kMaxR) / cell)));
+			const auto maxCx = std::min(int(std::ceil(_width / cell)), int(std::ceil((rx + kMaxR) / cell)));
+			const auto minCy = std::max(0, int(std::floor((ry - kMaxR) / cell)));
+			const auto maxCy = std::min(int(std::ceil(_height / cell)), int(std::ceil((ry + kMaxR) / cell)));
+
+			struct Node {
+				QPointF pos;
+				double weight = 0.;
+			};
+			std::vector<Node> nodes;
+			nodes.reserve(64);
+			for (auto cy = minCy; cy <= maxCy; ++cy) {
+				for (auto cx = minCx; cx <= maxCx; ++cx) {
+					const auto jx = (HashUnit(cx, cy, 31) - 0.5) * 0.72 * cell;
+					const auto jy = (HashUnit(cx, cy, 43) - 0.5) * 0.72 * cell;
+					const auto phase = HashUnit(cx, cy, 57) * kTwoPi;
+					const auto px = cx * cell + jx + std::sin(tSec * 0.9 + phase) * 8.0;
+					const auto py = cy * cell + jy + std::cos(tSec * 0.8 + phase * 1.2) * 8.0;
+					const auto dx = px - rx;
+					const auto dy = py - ry;
+					const auto dist = std::sqrt(dx * dx + dy * dy);
+					if (dist > kMaxR) {
+						continue;
+					}
+					const auto w = 1.0 - dist / kMaxR;
+					nodes.push_back({ QPointF(px, py), w * w });
+				}
+			}
+
+			const auto linkDist = cell * 1.45;
+			const auto linkDistSq = linkDist * linkDist;
+			QPen linePen;
+			linePen.setWidthF(std::max(0.8, 1.1 * sizeScale));
+			for (auto i = 0; i < int(nodes.size()); ++i) {
+				// Link to cursor.
+				const auto ca = int(std::lround(std::clamp(nodes[i].weight * _ringPresence * 0.58, 0.0, 0.75) * 255.0));
+				if (ca > 4) {
+					linePen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), ca));
+					p.setPen(linePen);
+					p.drawLine(QPointF(rx, ry), nodes[i].pos);
+				}
+				// Link to neighbors.
+				for (auto j = i + 1; j < int(nodes.size()); ++j) {
+					const auto ddx = nodes[i].pos.x() - nodes[j].pos.x();
+					const auto ddy = nodes[i].pos.y() - nodes[j].pos.y();
+					const auto dSq = ddx * ddx + ddy * ddy;
+					if (dSq < linkDistSq) {
+						const auto prox = 1.0 - std::sqrt(dSq) / linkDist;
+						const auto la = int(std::lround(std::clamp(
+							prox * std::min(nodes[i].weight, nodes[j].weight) * _ringPresence * 0.78,
+							0.0,
+							0.85) * 255.0));
+						if (la > 4) {
+							linePen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), la));
+							p.setPen(linePen);
+							p.drawLine(nodes[i].pos, nodes[j].pos);
+						}
+					}
+				}
+			}
+			p.setPen(Qt::NoPen);
+			for (const auto &n : nodes) {
+				const auto nr = std::max(1.2, (1.6 + 2.2 * n.weight) * sizeScale);
+				const auto na = int(std::lround(std::clamp(n.weight * _ringPresence * 0.95, 0.0, 0.98) * 255.0));
+				p.setBrush(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), na));
+				p.drawEllipse(n.pos, nr, nr);
+			}
+			p.restore();
+			return;
+		}
+
+		// Grid-based cursor effects: AntigravityHalo, OrbitalVortex, MagneticMatrix.
+		const auto cell = 64.0 - densityNorm * 42.0;
+		const auto maxR = (settings.cursorEffect == CursorEffect::MagneticMatrix) ? 320.0 : 590.0;
+
+		const auto minCx = std::max(0, int(std::floor((rx - maxR) / cell)));
+		const auto maxCx = std::min(int(std::ceil(_width / cell)), int(std::ceil((rx + maxR) / cell)));
+		const auto minCy = std::max(0, int(std::floor((ry - maxR) / cell)));
+		const auto maxCy = std::min(int(std::ceil(_height / cell)), int(std::ceil((ry + maxR) / cell)));
+
+		p.setBrush(Qt::NoBrush);
 		QPen pen;
 		pen.setCapStyle(Qt::RoundCap);
 
 		for (auto cy = minCy; cy <= maxCy; ++cy) {
-			const auto rowOffset = (cy & 1) ? (cell * 0.5) : 0.0;
+			const auto rowOffset = (settings.cursorEffect == CursorEffect::MagneticMatrix)
+				? 0.0
+				: ((cy & 1) ? (cell * 0.5) : 0.0);
 			for (auto cx = minCx; cx <= maxCx; ++cx) {
-				const auto jx = (HashUnit(cx, cy, 11) - 0.5) * 0.72 * cell;
-				const auto jy = (HashUnit(cx, cy, 23) - 0.5) * 0.72 * cell;
+				const auto jitterScale = (settings.cursorEffect == CursorEffect::MagneticMatrix) ? 0.0 : 0.72;
+				const auto jx = (HashUnit(cx, cy, 11) - 0.5) * jitterScale * cell;
+				const auto jy = (HashUnit(cx, cy, 23) - 0.5) * jitterScale * cell;
 				const auto px = cx * cell + rowOffset + jx;
 				const auto py = cy * cell + jy;
 
 				const auto dx = px - rx;
 				const auto dy = py - ry;
 				const auto distSq = dx * dx + dy * dy;
-				if (distSq < 1024.0 || distSq > kMaxR * kMaxR) {
+				if (distSq > maxR * maxR) {
 					continue;
 				}
 				const auto dist = std::sqrt(distSq);
+
+				if (settings.cursorEffect == CursorEffect::MagneticMatrix) {
+					const auto norm = 1.0 - dist / maxR;
+					const auto lens = norm * norm;
+					const auto bulge = std::sin(norm * 3.14159265358979323846) * 14.0;
+					const auto ux = (dist > 0.1) ? (dx / dist) : 0.0;
+					const auto uy = (dist > 0.1) ? (dy / dist) : 0.0;
+					const auto drawX = px + ux * bulge;
+					const auto drawY = py + uy * bulge;
+					const auto arm = (1.6 + 4.4 * lens) * sizeScale;
+					const auto alpha = int(std::lround(std::clamp(lens * _ringPresence * 0.92, 0.0, 0.96) * 255.0));
+					if (alpha <= 3) {
+						continue;
+					}
+					pen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), alpha));
+					pen.setWidthF(std::max(1.0, (1.1 + 1.1 * lens) * sizeScale));
+					p.setPen(pen);
+					p.drawLine(QPointF(drawX - arm, drawY), QPointF(drawX + arm, drawY));
+					p.drawLine(QPointF(drawX, drawY - arm), QPointF(drawX, drawY + arm));
+					continue;
+				}
+
+				if (distSq < 1024.0) {
+					continue;
+				}
 				const auto ux = dx / dist;
 				const auto uy = dy / dist;
 				const auto angle = std::atan2(dy, dx);
 
+				if (settings.cursorEffect == CursorEffect::OrbitalVortex) {
+					const auto ringR = 210.0 + 28.0 * std::sin(tSec * 1.4 + angle * 3.0);
+					const auto delta = (dist - ringR) / 170.0;
+					const auto band = std::exp(-delta * delta);
+					if (band < 0.06) {
+						continue;
+					}
+					const auto swirl = tSec * 1.45 + (1.0 - dist / maxR) * 2.2;
+					const auto orbX = rx + std::cos(angle + swirl * 0.35 * band) * dist;
+					const auto orbY = ry + std::sin(angle + swirl * 0.35 * band) * dist;
+					// Tangent direction for swirling orbital dashes.
+					const auto tx = -uy;
+					const auto ty = ux;
+					const auto halfLen = (2.2 + 6.4 * band) * sizeScale;
+					const auto penW = std::max(0.8, (1.4 + 1.4 * band) * sizeScale);
+					const auto alpha = int(std::lround(std::clamp(band * _ringPresence * 0.90, 0.0, 0.95) * 255.0));
+					pen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), alpha));
+					pen.setWidthF(penW);
+					p.setPen(pen);
+					p.drawLine(
+						QPointF(orbX - tx * halfLen, orbY - ty * halfLen),
+						QPointF(orbX + tx * halfLen, orbY + ty * halfLen));
+					continue;
+				}
+
+				// Default: CursorEffect::AntigravityHalo
 				const auto ringR = 256.0
 					+ 32.0 * std::sin(tSec * 1.35 + angle * 2.0)
 					+ 18.0 * std::cos(tSec * 0.90 - angle * 3.0);
@@ -633,7 +839,8 @@ public:
 				settings.logoText,
 				settings.logoGlowIntensity,
 				logoPixelSize,
-				dpr);
+				dpr,
+				st::windowFg->c);
 			const auto logicalSize = logoPm.deviceIndependentSize();
 			const auto logoY = showVisualizer
 				? (cy - logicalSize.height() * 0.68)
@@ -851,9 +1058,14 @@ private:
 	bool _audioSettled = true;
 	bool _isOpenChat = false;
 	QRect _openChatDirtyRect;
+	struct TrailPoint {
+		QPointF pos;
+		double tSec = 0.;
+	};
 	QPointF _ringPos;
 	bool _ringInitialized = false;
 	double _ringPresence = 0.0;
+	std::deque<TrailPoint> _trail;
 
 };
 
@@ -992,7 +1204,7 @@ private:
 			}
 
 			std::optional<QPointF> cursorLocal;
-			if ((settings.mouseInteract || settings.cursorFieldEnabled) && isActiveWin) {
+			if ((settings.mouseInteract || settings.cursorEffect != CursorEffect::None) && isActiveWin) {
 				const auto local = w->mapFromGlobal(globalCursor);
 				if (w->rect().contains(local)) {
 					cursorLocal = QPointF(local);
@@ -1161,7 +1373,7 @@ void PaintPanelGlow(
 	const auto winSize = win ? win->size() : area.size();
 
 	const auto isDark = IsDarkPalette();
-	const auto specBase = ResolveGlowColor(settings, isDark, false);
+	const auto specBase = ResolveSpecColor(settings, isDark);
 	p.save();
 	p.setClipRect(area);
 	// Unified window-space ambient glow so adjacent panels flow seamlessly.
@@ -1240,7 +1452,7 @@ void PaintRoundedGlassCard(
 	clipPath.addRoundedRect(rectF, radius, radius);
 
 	const auto isDark = IsDarkPalette();
-	const auto specBase = ResolveGlowColor(settings, isDark, false);
+	const auto specBase = ResolveSpecColor(settings, isDark);
 
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing, true);

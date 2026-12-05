@@ -890,6 +890,17 @@ void Filler::addToggleArchive() {
 }
 
 void Filler::addClearHistory() {
+	if (!_topic && !_peer->isMonoforum()) {
+		_addAction(
+			u"Jump to First Message"_q,
+			[controller = _controller, peer = _peer] {
+				controller->showPeerHistory(
+					peer,
+					Window::SectionShow::Way::Forward,
+					MsgId(1));
+			},
+			&st::menuIconShowInChat);
+	}
 	if (_topic || _peer->isMonoforum()) {
 		return;
 	}

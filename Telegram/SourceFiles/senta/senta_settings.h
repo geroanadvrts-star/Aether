@@ -15,6 +15,16 @@ enum class AudioStyle {
 	Wave = 2,
 };
 
+enum class CursorEffect {
+	None = 0,
+	AntigravityHalo = 1,
+	ConstellationWeb = 2,
+	OrbitalVortex = 3,
+	SonarRipples = 4,
+	CometTrail = 5,
+	MagneticMatrix = 6,
+};
+
 struct Settings {
 	bool enabled = true;
 	int particleCount = 65;       // 10..250
@@ -30,7 +40,7 @@ struct Settings {
 	bool showVisualizerInChat = true;
 	bool showLogoInOpenChat = true;
 	bool uiGlowEnabled = true;
-	bool cursorFieldEnabled = true;
+	CursorEffect cursorEffect = CursorEffect::AntigravityHalo;
 	int cursorFieldDensity = 55;  // 15..100
 	int cursorFieldSize = 100;    // 40..200 (scale = value / 100.0)
 	int cursorFollowSpeed = 50;   // 10..100
@@ -40,7 +50,12 @@ struct Settings {
 	int audioBarWidth = 2;        // 1..6 px
 	int audioBarGap = 3;          // 1..8 px
 	bool keepDeletedMessages = true;
+	bool showSecondsInTime = false;
+	bool showPeerIds = true;
+	bool hideTypingStatus = false;
+	bool hideStories = false;
 	QString glowColor;            // #RRGGBB or empty = auto
+	QString specColor;            // #RRGGBB or empty = auto (particles & specular sheen)
 	QString cursorFieldColor;     // #RRGGBB or empty = auto
 	QString visualizerColor;      // #RRGGBB or empty = auto
 	QString customTextColor;      // #RRGGBB or empty = auto
@@ -50,6 +65,9 @@ struct Settings {
 [[nodiscard]] Settings CurrentSettings();
 void SaveSettings(const Settings &settings);
 [[nodiscard]] rpl::producer<> SettingsChanges();
+
+[[nodiscard]] QByteArray ExportSettingsJson();
+[[nodiscard]] bool ImportSettingsJson(const QByteArray &data);
 
 [[nodiscard]] QString ThemePath();
 void ApplyTheme(Window::Controller *window = nullptr);

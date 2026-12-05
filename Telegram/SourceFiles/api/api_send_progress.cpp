@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "history/history.h"
 #include "main/main_session.h"
+#include "senta/senta_settings.h"
 
 namespace Api {
 namespace {
@@ -109,6 +110,13 @@ bool SendProgressManager::updated(const Key &key, bool doing) {
 }
 
 void SendProgressManager::send(const Key &key, int progress) {
+	if (Senta::CurrentSettings().hideTypingStatus
+		&& (key.type == SendProgressType::Typing
+			|| key.type == SendProgressType::RecordVoice
+			|| key.type == SendProgressType::RecordRound
+			|| key.type == SendProgressType::RecordVideo)) {
+		return;
+	}
 	if (skipRequest(key)) {
 		return;
 	}

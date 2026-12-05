@@ -9,6 +9,8 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
 #include <QtGui/QColor>
 
 #include <mutex>
@@ -33,7 +35,7 @@ constexpr auto kKeyInDialogs = std::string_view("senta_in_dialogs");
 constexpr auto kKeyVisInChat = std::string_view("senta_vis_in_chat");
 constexpr auto kKeyLogoInOpenChat = std::string_view("senta_logo_open_chat");
 constexpr auto kKeyUiGlow = std::string_view("senta_ui_glow");
-constexpr auto kKeyCursorField = std::string_view("senta_cursor_field");
+constexpr auto kKeyCursorEffect = std::string_view("senta_cursor_effect");
 constexpr auto kKeyCursorDensity = std::string_view("senta_cursor_density");
 constexpr auto kKeyCursorSize = std::string_view("senta_cursor_size");
 constexpr auto kKeyCursorSpeed = std::string_view("senta_cursor_speed");
@@ -43,7 +45,12 @@ constexpr auto kKeyAudioSensitivity = std::string_view("senta_audio_sens");
 constexpr auto kKeyAudioBarWidth = std::string_view("senta_audio_bar_w");
 constexpr auto kKeyAudioBarGap = std::string_view("senta_audio_bar_gap");
 constexpr auto kKeyKeepDeleted = std::string_view("senta_keep_deleted");
+constexpr auto kKeyShowSeconds = std::string_view("senta_show_seconds");
+constexpr auto kKeyShowPeerIds = std::string_view("senta_show_peer_ids");
+constexpr auto kKeyHideTyping = std::string_view("senta_hide_typing");
+constexpr auto kKeyHideStories = std::string_view("senta_hide_stories");
 constexpr auto kKeyGlowColor = std::string_view("senta_glow_color");
+constexpr auto kKeySpecColor = std::string_view("senta_spec_color");
 constexpr auto kKeyCursorColor = std::string_view("senta_cursor_color");
 constexpr auto kKeyVisColor = std::string_view("senta_vis_color");
 constexpr auto kKeyTextColor = std::string_view("senta_text_color");
@@ -75,8 +82,11 @@ uint64 PackFullMsgId(FullMsgId id) {
 
 struct State {
 	bool loaded = false;
+	bool paletteHooked = false;
+	bool applyingPalette = false;
 	Settings cached;
 	rpl::event_stream<> changes;
+	rpl::lifetime paletteLifetime;
 };
 
 State &GlobalState() {
@@ -96,7 +106,9 @@ Settings ClampSettings(Settings s) {
 	s.audioSensitivity = std::clamp(s.audioSensitivity, 20, 250);
 	s.audioBarWidth = std::clamp(s.audioBarWidth, 1, 6);
 	s.audioBarGap = std::clamp(s.audioBarGap, 1, 8);
+	s.cursorEffect = static_cast<CursorEffect>(std::clamp(int(s.cursorEffect), 0, 6));
 	s.glowColor = NormalizeHexColor(s.glowColor);
+	s.specColor = NormalizeHexColor(s.specColor);
 	s.cursorFieldColor = NormalizeHexColor(s.cursorFieldColor);
 	s.visualizerColor = NormalizeHexColor(s.visualizerColor);
 	s.customTextColor = NormalizeHexColor(s.customTextColor);
@@ -132,7 +144,8 @@ void EnsureLoaded(State &state) {
 	s.showVisualizerInChat = prefs.readPref<bool>(kKeyVisInChat, s.showVisualizerInChat);
 	s.showLogoInOpenChat = prefs.readPref<bool>(kKeyLogoInOpenChat, s.showLogoInOpenChat);
 	s.uiGlowEnabled = prefs.readPref<bool>(kKeyUiGlow, s.uiGlowEnabled);
-	s.cursorFieldEnabled = prefs.readPref<bool>(kKeyCursorField, s.cursorFieldEnabled);
+	s.cursorEffect = static_cast<CursorEffect>(
+		prefs.readPref<int>(kKeyCursorEffect, int(s.cursorEffect)));
 	s.cursorFieldDensity = prefs.readPref<int>(kKeyCursorDensity, s.cursorFieldDensity);
 	s.cursorFieldSize = prefs.readPref<int>(kKeyCursorSize, s.cursorFieldSize);
 	s.cursorFollowSpeed = prefs.readPref<int>(kKeyCursorSpeed, s.cursorFollowSpeed);
@@ -143,11 +156,16 @@ void EnsureLoaded(State &state) {
 	s.audioBarWidth = prefs.readPref<int>(kKeyAudioBarWidth, s.audioBarWidth);
 	s.audioBarGap = prefs.readPref<int>(kKeyAudioBarGap, s.audioBarGap);
 	s.keepDeletedMessages = prefs.readPref<bool>(kKeyKeepDeleted, s.keepDeletedMessages);
+	s.showSecondsInTime = prefs.readPref<bool>(kKeyShowSeconds, s.showSecondsInTime);
+	s.showPeerIds = prefs.readPref<bool>(kKeyShowPeerIds, s.showPeerIds);
+	s.hideTypingStatus = prefs.readPref<bool>(kKeyHideTyping, s.hideTypingStatus);
+	s.hideStories = prefs.readPref<bool>(kKeyHideStories, s.hideStories);
 	const auto readStr = [&](std::string_view key) {
 		const auto raw = prefs.readPref<QByteArray>(key);
 		return raw.isEmpty() ? QString() : QString::fromUtf8(raw);
 	};
 	s.glowColor = readStr(kKeyGlowColor);
+	s.specColor = readStr(kKeySpecColor);
 	s.cursorFieldColor = readStr(kKeyCursorColor);
 	s.visualizerColor = readStr(kKeyVisColor);
 	s.customTextColor = readStr(kKeyTextColor);
@@ -185,7 +203,7 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<bool>(kKeyVisInChat, clean.showVisualizerInChat);
 		prefs.writePref<bool>(kKeyLogoInOpenChat, clean.showLogoInOpenChat);
 		prefs.writePref<bool>(kKeyUiGlow, clean.uiGlowEnabled);
-		prefs.writePref<bool>(kKeyCursorField, clean.cursorFieldEnabled);
+		prefs.writePref<int>(kKeyCursorEffect, int(clean.cursorEffect));
 		prefs.writePref<int>(kKeyCursorDensity, clean.cursorFieldDensity);
 		prefs.writePref<int>(kKeyCursorSize, clean.cursorFieldSize);
 		prefs.writePref<int>(kKeyCursorSpeed, clean.cursorFollowSpeed);
@@ -195,7 +213,12 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<int>(kKeyAudioBarWidth, clean.audioBarWidth);
 		prefs.writePref<int>(kKeyAudioBarGap, clean.audioBarGap);
 		prefs.writePref<bool>(kKeyKeepDeleted, clean.keepDeletedMessages);
+		prefs.writePref<bool>(kKeyShowSeconds, clean.showSecondsInTime);
+		prefs.writePref<bool>(kKeyShowPeerIds, clean.showPeerIds);
+		prefs.writePref<bool>(kKeyHideTyping, clean.hideTypingStatus);
+		prefs.writePref<bool>(kKeyHideStories, clean.hideStories);
 		prefs.writePref<QByteArray>(kKeyGlowColor, clean.glowColor.toUtf8());
+		prefs.writePref<QByteArray>(kKeySpecColor, clean.specColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyCursorColor, clean.cursorFieldColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyVisColor, clean.visualizerColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyTextColor, clean.customTextColor.toUtf8());
@@ -210,11 +233,122 @@ rpl::producer<> SettingsChanges() {
 	return GlobalState().changes.events();
 }
 
+QByteArray ExportSettingsJson() {
+	const auto s = CurrentSettings();
+	QJsonObject obj;
+	obj[u"enabled"_q] = s.enabled;
+	obj[u"particleCount"_q] = s.particleCount;
+	obj[u"particleSpeed"_q] = s.particleSpeed;
+	obj[u"particleSize"_q] = s.particleSize;
+	obj[u"mouseInteract"_q] = s.mouseInteract;
+	obj[u"bgGlowIntensity"_q] = s.bgGlowIntensity;
+	obj[u"logoEnabled"_q] = s.logoEnabled;
+	obj[u"logoText"_q] = s.logoText;
+	obj[u"logoGlowIntensity"_q] = s.logoGlowIntensity;
+	obj[u"showParticlesInChat"_q] = s.showParticlesInChat;
+	obj[u"showParticlesInDialogs"_q] = s.showParticlesInDialogs;
+	obj[u"showVisualizerInChat"_q] = s.showVisualizerInChat;
+	obj[u"showLogoInOpenChat"_q] = s.showLogoInOpenChat;
+	obj[u"uiGlowEnabled"_q] = s.uiGlowEnabled;
+	obj[u"cursorEffect"_q] = int(s.cursorEffect);
+	obj[u"cursorFieldDensity"_q] = s.cursorFieldDensity;
+	obj[u"cursorFieldSize"_q] = s.cursorFieldSize;
+	obj[u"cursorFollowSpeed"_q] = s.cursorFollowSpeed;
+	obj[u"audioEnabled"_q] = s.audioEnabled;
+	obj[u"audioStyle"_q] = int(s.audioStyle);
+	obj[u"audioSensitivity"_q] = s.audioSensitivity;
+	obj[u"audioBarWidth"_q] = s.audioBarWidth;
+	obj[u"audioBarGap"_q] = s.audioBarGap;
+	obj[u"keepDeletedMessages"_q] = s.keepDeletedMessages;
+	obj[u"showSecondsInTime"_q] = s.showSecondsInTime;
+	obj[u"showPeerIds"_q] = s.showPeerIds;
+	obj[u"hideTypingStatus"_q] = s.hideTypingStatus;
+	obj[u"hideStories"_q] = s.hideStories;
+	obj[u"glowColor"_q] = s.glowColor;
+	obj[u"specColor"_q] = s.specColor;
+	obj[u"cursorFieldColor"_q] = s.cursorFieldColor;
+	obj[u"visualizerColor"_q] = s.visualizerColor;
+	obj[u"customTextColor"_q] = s.customTextColor;
+	obj[u"customBadgeColor"_q] = s.customBadgeColor;
+	return QJsonDocument(obj).toJson(QJsonDocument::Indented);
+}
+
+bool ImportSettingsJson(const QByteArray &data) {
+	QJsonParseError err;
+	const auto doc = QJsonDocument::fromJson(data, &err);
+	if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+		return false;
+	}
+	const auto obj = doc.object();
+	auto s = CurrentSettings();
+	const auto readBool = [&](const QString &k, bool &dst) {
+		if (obj.contains(k) && obj[k].isBool()) dst = obj[k].toBool();
+	};
+	const auto readInt = [&](const QString &k, int &dst) {
+		if (obj.contains(k) && obj[k].isDouble()) dst = obj[k].toInt();
+	};
+	const auto readStr = [&](const QString &k, QString &dst) {
+		if (obj.contains(k) && obj[k].isString()) dst = obj[k].toString();
+	};
+	readBool(u"enabled"_q, s.enabled);
+	readInt(u"particleCount"_q, s.particleCount);
+	readInt(u"particleSpeed"_q, s.particleSpeed);
+	readInt(u"particleSize"_q, s.particleSize);
+	readBool(u"mouseInteract"_q, s.mouseInteract);
+	readInt(u"bgGlowIntensity"_q, s.bgGlowIntensity);
+	readBool(u"logoEnabled"_q, s.logoEnabled);
+	readStr(u"logoText"_q, s.logoText);
+	readInt(u"logoGlowIntensity"_q, s.logoGlowIntensity);
+	readBool(u"showParticlesInChat"_q, s.showParticlesInChat);
+	readBool(u"showParticlesInDialogs"_q, s.showParticlesInDialogs);
+	readBool(u"showVisualizerInChat"_q, s.showVisualizerInChat);
+	readBool(u"showLogoInOpenChat"_q, s.showLogoInOpenChat);
+	readBool(u"uiGlowEnabled"_q, s.uiGlowEnabled);
+	auto ce = int(s.cursorEffect);
+	readInt(u"cursorEffect"_q, ce);
+	s.cursorEffect = static_cast<CursorEffect>(ce);
+	readInt(u"cursorFieldDensity"_q, s.cursorFieldDensity);
+	readInt(u"cursorFieldSize"_q, s.cursorFieldSize);
+	readInt(u"cursorFollowSpeed"_q, s.cursorFollowSpeed);
+	readBool(u"audioEnabled"_q, s.audioEnabled);
+	auto as = int(s.audioStyle);
+	readInt(u"audioStyle"_q, as);
+	s.audioStyle = static_cast<AudioStyle>(as);
+	readInt(u"audioSensitivity"_q, s.audioSensitivity);
+	readInt(u"audioBarWidth"_q, s.audioBarWidth);
+	readInt(u"audioBarGap"_q, s.audioBarGap);
+	readBool(u"keepDeletedMessages"_q, s.keepDeletedMessages);
+	readBool(u"showSecondsInTime"_q, s.showSecondsInTime);
+	readBool(u"showPeerIds"_q, s.showPeerIds);
+	readBool(u"hideTypingStatus"_q, s.hideTypingStatus);
+	readBool(u"hideStories"_q, s.hideStories);
+	readStr(u"glowColor"_q, s.glowColor);
+	readStr(u"specColor"_q, s.specColor);
+	readStr(u"cursorFieldColor"_q, s.cursorFieldColor);
+	readStr(u"visualizerColor"_q, s.visualizerColor);
+	readStr(u"customTextColor"_q, s.customTextColor);
+	readStr(u"customBadgeColor"_q, s.customBadgeColor);
+	SaveSettings(s);
+	return true;
+}
+
 QString ThemePath() {
 	return kThemePath.utf16();
 }
 
+void ResetCustomColorsForPreset() {
+	auto s = CurrentSettings();
+	s.glowColor.clear();
+	s.specColor.clear();
+	s.cursorFieldColor.clear();
+	s.visualizerColor.clear();
+	s.customTextColor.clear();
+	s.customBadgeColor.clear();
+	SaveSettings(s);
+}
+
 void ApplyTheme(Window::Controller *window) {
+	ResetCustomColorsForPreset();
 	const auto path = ThemePath();
 	if (Window::Theme::IsNightMode()) {
 		Window::Theme::ApplyDefaultWithPath(path);
@@ -234,6 +368,7 @@ void ApplyTheme(Window::Controller *window) {
 }
 
 void ApplyLightTheme(Window::Controller *window) {
+	ResetCustomColorsForPreset();
 	if (!Window::Theme::IsNightMode()) {
 		Window::Theme::ApplyDefaultWithPath(QString());
 		Window::Theme::KeepApplied();
@@ -252,6 +387,22 @@ void ApplyLightTheme(Window::Controller *window) {
 }
 
 void ApplyCustomPaletteColors() {
+	auto &state = GlobalState();
+	if (state.applyingPalette) {
+		return;
+	}
+	if (!state.paletteHooked) {
+		state.paletteHooked = true;
+		style::PaletteChanged(
+		) | rpl::on_next([] {
+			ApplyCustomPaletteColors();
+		}, state.paletteLifetime);
+	}
+	state.applyingPalette = true;
+	const auto guard = gsl::finally([&] {
+		state.applyingPalette = false;
+	});
+
 	const auto s = CurrentSettings();
 	auto changed = false;
 
@@ -280,44 +431,147 @@ void ApplyCustomPaletteColors() {
 		}
 	};
 
-	// Make the left folders sidebar crisp white in Light Mode.
+	// Complete cohesive Light Mode (.senta White) palette across all surfaces.
 	if (!Window::Theme::IsNightMode()) {
+		// Surfaces & windows
+		setKey("windowBg", QColor(255, 255, 255));
+		setKey("windowBgOver", QColor(241, 245, 251));
+		setKey("windowBgRipple", QColor(228, 236, 248));
+		setKey("windowFg", QColor(20, 24, 32));
+		setKey("windowFgOver", QColor(15, 23, 42));
+		setKey("windowBoldFg", QColor(15, 23, 42));
+		setKey("windowBoldFgOver", QColor(15, 23, 42));
+		setKey("windowSubTextFg", QColor(100, 116, 139));
+		setKey("windowSubTextFgOver", QColor(71, 85, 105));
+		setKey("windowBgActive", QColor(59, 130, 246));
+		setKey("windowActiveTextFg", QColor(37, 99, 235));
+		setKey("titleBg", QColor(255, 255, 255));
+		setKey("titleBgActive", QColor(255, 255, 255));
+		setKey("titleFg", QColor(71, 85, 105));
+		setKey("titleFgActive", QColor(15, 23, 42));
+		setKey("topBarBg", QColor(255, 255, 255));
+		setKey("historyComposeAreaBg", QColor(255, 255, 255));
+		setKey("historyComposeAreaFg", QColor(20, 24, 32));
+		setKey("mediaPlayerBg", QColor(255, 255, 255));
+		setKey("emojiPanBg", QColor(255, 255, 255));
+		setKey("emojiPanCategories", QColor(246, 248, 252));
+		setKey("mainMenuBg", QColor(255, 255, 255));
+		setKey("mainMenuCoverBg", QColor(244, 247, 252));
+		setKey("mainMenuCoverFg", QColor(15, 23, 42));
+		setKey("boxBg", QColor(255, 255, 255));
+		setKey("boxTitleFg", QColor(15, 23, 42));
+		setKey("boxTextFg", QColor(20, 24, 32));
+
+		// Dialogs list
+		setKey("dialogsBg", QColor(255, 255, 255));
+		setKey("dialogsBgOver", QColor(243, 246, 252));
+		setKey("dialogsBgRipple", QColor(232, 239, 250));
+		setKey("dialogsBgActive", QColor(230, 239, 253));
+		setKey("dialogsNameFg", QColor(15, 23, 42));
+		setKey("dialogsNameFgOver", QColor(15, 23, 42));
+		setKey("dialogsNameFgActive", QColor(15, 23, 42));
+		setKey("dialogsTextFg", QColor(100, 116, 139));
+		setKey("dialogsTextFgOver", QColor(71, 85, 105));
+		setKey("dialogsTextFgActive", QColor(51, 65, 85));
+		setKey("dialogsDateFg", QColor(100, 116, 139));
+		setKey("dialogsDateFgOver", QColor(71, 85, 105));
+		setKey("dialogsDateFgActive", QColor(71, 85, 105));
+		setKey("dialogsUnreadBg", QColor(59, 130, 246));
+		setKey("dialogsUnreadBgOver", QColor(37, 99, 235));
+		setKey("dialogsUnreadBgActive", QColor(37, 99, 235));
+		setKey("dialogsUnreadBgMuted", QColor(203, 213, 225));
+		setKey("dialogsUnreadBgMutedOver", QColor(148, 163, 184));
+		setKey("dialogsUnreadBgMutedActive", QColor(148, 163, 184));
+		setKey("dialogsUnreadFg", QColor(255, 255, 255));
+		setKey("dialogsUnreadFgOver", QColor(255, 255, 255));
+		setKey("dialogsUnreadFgActive", QColor(255, 255, 255));
+
+		// Message bubbles & service pills (clean frost blue-white, no green)
+		setKey("msgInBg", QColor(242, 245, 250));
+		setKey("msgInBgSelected", QColor(220, 232, 251));
+		setKey("msgOutBg", QColor(227, 238, 255));
+		setKey("msgOutBgSelected", QColor(199, 222, 255));
+		setKey("msgServiceBg", QColor(232, 238, 247, 225));
+		setKey("msgServiceBgSelected", QColor(214, 224, 240, 235));
+		setKey("msgServiceFg", QColor(71, 85, 105));
+		setKey("historyTextInFg", QColor(20, 24, 32));
+		setKey("historyTextOutFg", QColor(20, 24, 32));
+		setKey("msgInDateFg", QColor(100, 116, 139));
+		setKey("msgOutDateFg", QColor(59, 108, 183));
+
+		// Folders sidebar (crisp white)
 		setKey("sideBarBg", QColor(255, 255, 255));
-		setKey("sideBarBgActive", QColor(238, 243, 252));
-		setKey("sideBarBgRipple", QColor(226, 234, 248));
-		setKey("sideBarTextFg", QColor(91, 107, 127));
+		setKey("sideBarBgActive", QColor(232, 240, 254));
+		setKey("sideBarBgRipple", QColor(220, 231, 250));
+		setKey("sideBarTextFg", QColor(90, 104, 122));
 		setKey("sideBarTextFgActive", QColor(37, 99, 235));
 		setKey("sideBarIconFg", QColor(100, 116, 139));
 		setKey("sideBarIconFgActive", QColor(37, 99, 235));
+		setKey("sideBarBadgeBg", QColor(59, 130, 246));
+		setKey("sideBarBadgeBgActive", QColor(37, 99, 235));
+		setKey("sideBarBadgeBgMuted", QColor(203, 213, 225));
+		setKey("sideBarBadgeBgMutedActive", QColor(148, 163, 184));
+		setKey("sideBarBadgeFg", QColor(255, 255, 255));
 	}
 
 	applyToKeys(s.customTextColor, {
 		"windowFg",
-		"windowBoldFg",
 		"windowFgOver",
+		"windowBoldFg",
+		"windowBoldFgOver",
+		"windowSubTextFg",
+		"windowSubTextFgOver",
+		"boxTextFg",
+		"boxTitleFg",
+		"boxTitleAdditionalFg",
 		"historyTextInFg",
+		"historyTextInFgSelected",
 		"historyTextOutFg",
+		"historyTextOutFgSelected",
+		"msgInDateFg",
+		"msgOutDateFg",
 		"dialogsNameFg",
 		"dialogsNameFgOver",
 		"dialogsNameFgActive",
 		"dialogsTextFg",
 		"dialogsTextFgOver",
 		"dialogsTextFgActive",
-		"topBarTitleFg",
+		"dialogsDateFg",
+		"dialogsDateFgOver",
+		"dialogsDateFgActive",
 		"historyComposeAreaFg",
+		"historyComposeAreaFgService",
+		"sideBarTextFg",
+		"sideBarTextFgActive",
+		"sideBarIconFg",
+		"sideBarIconFgActive",
 	});
 
-	applyToKeys(s.customBadgeColor, {
-		"dialogsUnreadBg",
-		"dialogsUnreadBgOver",
-		"dialogsUnreadBgActive",
-		"dialogsUnreadBgMuted",
-		"dialogsUnreadBgMutedOver",
-		"dialogsUnreadBgMutedActive",
-		"sideBarBadgeBg",
-		"sideBarBadgeBgMuted",
-		"mainMenuCloudBg",
-	});
+	if (!s.customBadgeColor.isEmpty()) {
+		const auto badgeCol = QColor(s.customBadgeColor);
+		if (badgeCol.isValid()) {
+			applyToKeys(s.customBadgeColor, {
+				"dialogsUnreadBg",
+				"dialogsUnreadBgOver",
+				"dialogsUnreadBgActive",
+				"dialogsUnreadBgMuted",
+				"dialogsUnreadBgMutedOver",
+				"dialogsUnreadBgMutedActive",
+				"sideBarBadgeBg",
+				"sideBarBadgeBgActive",
+				"sideBarBadgeBgMuted",
+				"sideBarBadgeBgMutedActive",
+				"mainMenuCloudBg",
+			});
+			const auto badgeFg = (badgeCol.lightness() > 155)
+				? QColor(14, 16, 20)
+				: QColor(255, 255, 255);
+			setKey("dialogsUnreadFg", badgeFg);
+			setKey("dialogsUnreadFgOver", badgeFg);
+			setKey("dialogsUnreadFgActive", badgeFg);
+			setKey("sideBarBadgeFg", badgeFg);
+		}
+	}
 
 	if (changed) {
 		style::NotifyPaletteChanged();
