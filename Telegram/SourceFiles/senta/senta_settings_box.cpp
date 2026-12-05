@@ -1,5 +1,5 @@
 /*
-This file is part of Herogram, a Telegram Desktop fork.
+This file is part of Aether, a Telegram Desktop fork.
 */
 #include "senta/senta_settings_box.h"
 
@@ -215,8 +215,8 @@ void AttachFullWindowShimmerBorder(not_null<Ui::GenericBox*> box) {
 void BuildChangelogBox(not_null<Ui::GenericBox*> box) {
 	const auto russian = IsRussianUiLanguage();
 	box->setTitle(rpl::single(russian
-		? QString::fromUtf8("Журнал обновлений Herogram")
-		: u"Herogram Update Logs"_q));
+		? QString::fromUtf8("Журнал обновлений Aether")
+		: u"Aether Update Logs"_q));
 	box->setWidth(520);
 	AttachFullWindowShimmerBorder(box);
 
@@ -727,7 +727,7 @@ void BuildSettingsBox(
 		const auto path = QFileDialog::getSaveFileName(
 			box.get(),
 			u"Export .senta Preset"_q,
-			u"herogram-senta-preset.json"_q,
+			u"aether-senta-preset.json"_q,
 			u"JSON Files (*.json)"_q);
 		if (path.isEmpty()) {
 			return;

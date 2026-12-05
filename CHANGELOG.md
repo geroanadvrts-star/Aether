@@ -1,15 +1,17 @@
-# Herogram Changelog
+# Aether Changelog
 
-История обновлений настольного клиента **Herogram** (форк Telegram Desktop с визуальным движком `.senta`).
+История обновлений настольного клиента **Aether** (форк Telegram Desktop с визуальным движком `.senta`).
 
 ## v1.0.1 — 2026-12-05
 
 ### Русский
+- Ребрендинг клиента в **Aether** (заголовок окна, брендинг, имя файла пресетов `aether-senta-preset.json` и релизные сборки) с сохранением визуального движка `.senta`.
 - Переливающаяся полноэкранная скруглённая рамка (60 FPS) вокруг модальных окон `.senta` с попиксельно точной обрезкой и адаптацией под тему и кастомные цвета.
 - Встроенная панель журнала обновлений (`Update Logs / Changelog`) в настройках `.senta Visuals` с автоматическим выбором языка аккаунта (Русский / English).
 - Исправлено переключение между `.senta Black Theme` и `.senta White Theme` в один клик (больше не нужно нажимать дважды).
 
 ### English
+- Rebranded the client to **Aether** (window title, branding, preset filename `aether-senta-preset.json`, and release artifacts) while keeping `.senta` as the visual engine.
 - Full-window 60 FPS shimmering rounded border on `.senta` modal windows with pixel-accurate clipping, adapting to the active theme and custom colors.
 - Built-in Update Logs / Changelog panel in `.senta Visuals`, automatically adapting to the active account language (Russian / English).
 - Fixed single-click switching between `.senta Black Theme` and `.senta White Theme` (no longer requires clicking twice).

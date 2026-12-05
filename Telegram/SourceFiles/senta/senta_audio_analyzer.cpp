@@ -1,5 +1,5 @@
 /*
-This file is part of Herogram, a Telegram Desktop fork.
+This file is part of Aether, a Telegram Desktop fork.
 */
 #include "senta/senta_audio_analyzer.h"
 

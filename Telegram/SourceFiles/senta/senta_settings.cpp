@@ -1,5 +1,5 @@
 /*
-This file is part of Herogram, a Telegram Desktop fork.
+This file is part of Aether, a Telegram Desktop fork.
 */
 #include "senta/senta_settings.h"
 
@@ -351,7 +351,6 @@ void ResetCustomColorsForPreset() {
 void ApplyTheme(Window::Controller *window) {
 	ResetCustomColorsForPreset();
 	const auto path = ThemePath();
-	auto &state = GlobalState();
 	const auto applyDark = [=] {
 		auto &st = GlobalState();
 		st.switchingTheme = true;
