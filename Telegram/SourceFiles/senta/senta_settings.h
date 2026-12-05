@@ -30,9 +30,21 @@ struct Settings {
 	bool showVisualizerInChat = true;
 	bool showLogoInOpenChat = true;
 	bool uiGlowEnabled = true;
+	bool cursorFieldEnabled = true;
+	int cursorFieldDensity = 55;  // 15..100
+	int cursorFieldSize = 100;    // 40..200 (scale = value / 100.0)
+	int cursorFollowSpeed = 50;   // 10..100
 	bool audioEnabled = true;
 	AudioStyle audioStyle = AudioStyle::Mirror;
 	int audioSensitivity = 130;   // 20..250
+	int audioBarWidth = 2;        // 1..6 px
+	int audioBarGap = 3;          // 1..8 px
+	bool keepDeletedMessages = true;
+	QString glowColor;            // #RRGGBB or empty = auto
+	QString cursorFieldColor;     // #RRGGBB or empty = auto
+	QString visualizerColor;      // #RRGGBB or empty = auto
+	QString customTextColor;      // #RRGGBB or empty = auto
+	QString customBadgeColor;     // #RRGGBB or empty = auto
 };
 
 [[nodiscard]] Settings CurrentSettings();
@@ -41,5 +53,10 @@ void SaveSettings(const Settings &settings);
 
 [[nodiscard]] QString ThemePath();
 void ApplyTheme(Window::Controller *window = nullptr);
+void ApplyLightTheme(Window::Controller *window = nullptr);
+void ApplyCustomPaletteColors();
+
+void MarkMessageDeleted(FullMsgId id);
+[[nodiscard]] bool IsMessageDeleted(FullMsgId id);
 
 } // namespace Senta

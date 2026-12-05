@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session_settings.h"
 #include "mtproto/mtproto_config.h"
 #include "senta/senta_scene.h"
+#include "senta/senta_settings.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/sections/settings_information.h"
@@ -371,6 +372,7 @@ MainMenu::MainMenu(
 		if (_nightThemeToggle->toggled() != nightMode) {
 			Window::Theme::ToggleNightMode();
 			Window::Theme::KeepApplied();
+			Senta::ApplyCustomPaletteColors();
 		}
 	});
 

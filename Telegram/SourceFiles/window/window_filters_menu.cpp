@@ -28,9 +28,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwindow.h"
 #include "menu/menu_mark_as_read.h"
 #include "senta/senta_scene.h"
+#include "senta/senta_settings_box.h"
 #include "settings/sections/settings_folders.h"
 #include "storage/storage_media_prepare.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
@@ -108,7 +110,9 @@ FiltersMenu::FiltersMenu(
 , _scroll(&_outer)
 , _container(
 	_scroll.setOwnedWidget(
-		object_ptr<Ui::VerticalLayout>(&_scroll))) {
+		object_ptr<Ui::VerticalLayout>(&_scroll)))
+, _sentaSaved(&_outer, TextWithEntities{ u"Saved"_q }, st::windowFiltersButton)
+, _sentaVisuals(&_outer, TextWithEntities{ u".senta"_q }, st::windowFiltersButton) {
 
 	_drag.timer.setCallback([=] {
 		if (_drag.filterId >= 0) {
@@ -141,12 +145,32 @@ void FiltersMenu::setup() {
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowFiltersButton.textBg);
 		p.drawRect(clip);
-		Senta::PaintPanelGlow(
-			&_outer,
-			p,
-			_outer.rect(),
-			Senta::PanelGlowEdge::Right);
+		const auto eqTop = _menu.height() + std::min(_scroll.height(), _container->height()) + 10;
+		const auto eqBottom = _sentaSaved.y() - 10;
+		if (eqBottom - eqTop >= 56) {
+			const auto cardRect = QRect(
+				6,
+				eqTop,
+				std::max(16, _outer.width() - 12),
+				eqBottom - eqTop);
+			Senta::PaintRoundedGlassCard(&_outer, p, cardRect, 12);
+			Senta::PaintVerticalVisualizer(&_outer, p, cardRect);
+		}
 	}, _outer.lifetime());
+
+	_sentaSaved.setIconOverride(
+		&st::menuIconSavedMessages,
+		&st::menuIconSavedMessages);
+	_sentaSaved.setClickedCallback([=] {
+		_session->showPeerHistory(_session->session().user());
+	});
+	_sentaVisuals.setIconOverride(
+		&st::menuIconPalette,
+		&st::menuIconPalette);
+	_sentaVisuals.setClickedCallback([=] {
+		_session->window().show(
+			Box(Senta::BuildSettingsBox, &_session->window()));
+	});
 
 	_parent->heightValue(
 	) | rpl::on_next([=](int height) {
@@ -154,10 +178,15 @@ void FiltersMenu::setup() {
 		_outer.setGeometry({ 0, 0, width, height });
 		_menu.resizeToWidth(width);
 		_menu.move(0, 0);
-		_scroll.setGeometry(
-			{ 0, _menu.height(), width, height - _menu.height() });
+		_sentaSaved.resizeToWidth(width);
+		_sentaVisuals.resizeToWidth(width);
+		const auto dockHeight = _sentaSaved.height() + _sentaVisuals.height();
+		const auto scrollHeight = std::max(0, height - _menu.height() - dockHeight);
+		_scroll.setGeometry({ 0, _menu.height(), width, scrollHeight });
 		_container->resizeToWidth(width);
 		_container->move(0, 0);
+		_sentaSaved.move(0, height - dockHeight);
+		_sentaVisuals.move(0, height - _sentaVisuals.height());
 	}, _outer.lifetime());
 
 	auto premium = Data::AmPremiumValue(&_session->session());

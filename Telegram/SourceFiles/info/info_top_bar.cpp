@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_wrap_widget.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "senta/senta_scene.h"
 #include "storage/storage_shared_media.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/buttons.h"
@@ -508,6 +509,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 
 	if (!_roundRect) {
 		p.fillRect(e->rect(), _st.bg);
+		Senta::PaintPanelGlow(this, p, rect(), Senta::PanelGlowEdge::Bottom);
 	} else {
 		_roundRect->paintSomeRounded(
 			p,

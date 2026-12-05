@@ -1234,6 +1234,7 @@ void InitialLoadTheme() {
 		DEBUG_LOG(("Theme: could not load, clearing.."));
 		clearTheme();
 	}
+	Senta::ApplyCustomPaletteColors();
 }
 
 bool ApplyDefaultNightMode() {
@@ -1243,11 +1244,13 @@ bool ApplyDefaultNightMode() {
 		|| _themeKeyDay
 		|| _themeKeyNight
 		|| _themeKeyLegacy) {
+		Senta::ApplyCustomPaletteColors();
 		return false;
 	}
 	Core::App().startSettingsAndBackground();
 	Window::Theme::ToggleNightMode(Senta::ThemePath());
 	Window::Theme::KeepApplied();
+	Senta::ApplyCustomPaletteColors();
 	return true;
 }
 

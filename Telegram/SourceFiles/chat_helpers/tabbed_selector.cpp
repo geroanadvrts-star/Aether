@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwindow.h"
+#include "senta/senta_scene.h"
 #include "menu/menu_send.h"
 #include "storage/localstorage.h"
 #include "ui/controls/swipe_handler.h"
@@ -999,11 +1000,29 @@ void TabbedSelector::paintContent(QPainter &p) {
 				_dropDown ? QPixmap() : pixmaps.p[3],
 			},
 		});
+		if (_tabsSlider) {
+			Senta::PaintPanelGlow(
+				this,
+				p,
+				QRect(0, 0, width(), _tabsSlider->height()),
+				Senta::PanelGlowEdge::Top);
+		}
+		Senta::PaintPanelGlow(this, p, footerPart, Senta::PanelGlowEdge::Top);
 	} else {
 		if (_tabsSlider) {
 			p.fillRect(0, 0, width(), _tabsSlider->height(), _st.bg);
+			Senta::PaintPanelGlow(
+				this,
+				p,
+				QRect(0, 0, width(), _tabsSlider->height()),
+				Senta::PanelGlowEdge::Top);
 		}
 		p.fillRect(0, _footerTop, width(), _st.footer, footerBg);
+		Senta::PaintPanelGlow(
+			this,
+			p,
+			QRect(0, _footerTop, width(), _st.footer),
+			Senta::PanelGlowEdge::Top);
 	}
 
 	auto sidesTop = marginTop();

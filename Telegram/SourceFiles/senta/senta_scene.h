@@ -12,6 +12,7 @@ enum class PanelGlowEdge {
 	None,
 	Top,
 	Bottom,
+	Left,
 	Right,
 };
 
@@ -43,7 +44,18 @@ void PaintPanelGlow(
 	QRect area,
 	PanelGlowEdge edge = PanelGlowEdge::None);
 
+void PaintRoundedGlassCard(
+	not_null<QWidget*> widget,
+	QPainter &p,
+	QRect area,
+	int radius = 12);
+
 void PaintPlayerVisualizer(
+	not_null<QWidget*> widget,
+	QPainter &p,
+	QRect area);
+
+void PaintVerticalVisualizer(
 	not_null<QWidget*> widget,
 	QPainter &p,
 	QRect area);

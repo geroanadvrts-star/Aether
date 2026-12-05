@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/saved/info_saved_music_common.h"
 #include "info/stories/info_stories_common.h"
 #include "info/info_controller.h"
+#include "senta/senta_scene.h"
 #include "info/info_layer_widget.h"
 #include "info/info_section_widget.h"
 #include "lang/lang_keys.h"
@@ -171,6 +172,7 @@ void ContentWidget::paintEvent(QPaintEvent *e) {
 			std::min(0, (r.bottom() - _paintPadding.bottom())));
 		p.fillRect(r + padding, _bg);
 	}
+	Senta::PaintPanelGlow(this, p, rect(), Senta::PanelGlowEdge::Left);
 }
 
 Ui::RpWidget *ContentWidget::doSetInnerWidget(

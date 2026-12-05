@@ -5,12 +5,14 @@ This file is part of Herogram, a Telegram Desktop fork.
 
 #include "senta/senta_audio_analyzer.h"
 #include "senta/senta_settings.h"
+#include "styles/palette.h"
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <QtGui/QCursor>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QFontMetricsF>
+#include <QtGui/QImage>
 #include <QtGui/QLinearGradient>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
@@ -27,10 +29,60 @@ This file is part of Herogram, a Telegram Desktop fork.
 namespace Senta {
 namespace {
 
-constexpr auto kFrameIntervalMs = 33; // ~30 FPS base clock
-constexpr auto kMaxDtSeconds = 0.066;
+constexpr auto kFrameIntervalMs = 16; // ~60 FPS smooth clock
+constexpr auto kMaxDtSeconds = 0.05;
 constexpr auto kInteractRadius = 115.0;
 constexpr auto kTwoPi = 2.0 * 3.14159265358979323846;
+
+uint32_t Hash2D(int x, int y, uint32_t seed = 0) {
+	auto h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + seed * 1442695041u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	return h ^ (h >> 16);
+}
+
+double HashUnit(int x, int y, uint32_t seed = 0) {
+	return double(Hash2D(x, y, seed) & 0x00FFFFFFu) / double(0x01000000u);
+}
+
+bool IsDarkPalette() {
+	return st::dialogsBg->c.lightness() < 128;
+}
+
+QColor ParseOrDefault(const QString &hex, const QColor &fallback) {
+	if (!hex.isEmpty()) {
+		const auto c = QColor(hex);
+		if (c.isValid()) {
+			return c;
+		}
+	}
+	return fallback;
+}
+
+QColor ResolveGlowColor(const Settings &s, bool isDark, bool cool) {
+	const auto fallback = isDark
+		? (cool ? QColor(230, 240, 255) : QColor(255, 255, 255))
+		: (cool ? QColor(68, 132, 255) : QColor(132, 114, 255));
+	const auto base = ParseOrDefault(s.glowColor, fallback);
+	return (cool && !s.glowColor.isEmpty()) ? base.lighter(115) : base;
+}
+
+QColor ResolveHaloColor(const Settings &s, bool isDark) {
+	return ParseOrDefault(
+		s.cursorFieldColor,
+		isDark ? QColor(255, 255, 255) : QColor(59, 130, 246));
+}
+
+QColor ResolveVisualizerColor(const Settings &s, bool isDark) {
+	return ParseOrDefault(
+		s.visualizerColor,
+		isDark ? QColor(255, 255, 255) : QColor(37, 99, 235));
+}
+
+QColor ResolveParticleColor(const Settings &s, bool isDark) {
+	return ParseOrDefault(
+		s.glowColor,
+		isDark ? QColor(255, 255, 255) : QColor(100, 135, 200));
+}
 
 struct AmbientGlow {
 	double baseX = 0.;
@@ -99,31 +151,34 @@ public:
 		return instance;
 	}
 
-	const QPixmap &glowWhite() {
-		if (_glowWhite.isNull()) {
-			_glowWhite = makeGlowSprite(QColor(255, 255, 255));
+	const QPixmap &glowPrimary(const QColor &tint) {
+		if (_glowWhite.isNull() || _glowWhiteColor != tint) {
+			_glowWhite = makeGlowSprite(tint);
+			_glowWhiteColor = tint;
 		}
 		return _glowWhite;
 	}
 
-	const QPixmap &glowCool() {
-		if (_glowCool.isNull()) {
-			_glowCool = makeGlowSprite(QColor(230, 240, 255));
+	const QPixmap &glowSecondary(const QColor &tint) {
+		if (_glowCool.isNull() || _glowCoolColor != tint) {
+			_glowCool = makeGlowSprite(tint);
+			_glowCoolColor = tint;
 		}
 		return _glowCool;
 	}
 
-	const QPixmap &particle() {
-		if (_particle.isNull()) {
+	const QPixmap &particle(const QColor &tint) {
+		if (_particle.isNull() || _particleColor != tint) {
 			constexpr auto kSize = 16;
 			QPixmap pm(kSize, kSize);
 			pm.fill(Qt::transparent);
 			QPainter p(&pm);
 			p.setRenderHint(QPainter::Antialiasing, true);
 			p.setPen(Qt::NoPen);
-			p.setBrush(QColor(255, 255, 255, 255));
+			p.setBrush(tint);
 			p.drawEllipse(QRectF(1.5, 1.5, kSize - 3.0, kSize - 3.0));
 			_particle = pm;
+			_particleColor = tint;
 		}
 		return _particle;
 	}
@@ -188,34 +243,45 @@ public:
 
 private:
 	static QPixmap makeGlowSprite(const QColor &tint) {
-		constexpr auto kSize = 192;
-		QPixmap pm(kSize, kSize);
-		pm.fill(Qt::transparent);
-		QPainter p(&pm);
-		const auto center = QPointF(kSize * 0.5, kSize * 0.5);
-		const auto radius = kSize * 0.5;
-		QRadialGradient grad(center, radius);
-		auto c0 = tint;
-		c0.setAlpha(255);
-		auto c1 = tint;
-		c1.setAlpha(140);
-		auto c2 = tint;
-		c2.setAlpha(46);
-		auto c3 = tint;
-		c3.setAlpha(0);
-		grad.setColorAt(0.0, c0);
-		grad.setColorAt(0.35, c1);
-		grad.setColorAt(0.70, c2);
-		grad.setColorAt(1.0, c3);
-		p.setPen(Qt::NoPen);
-		p.setBrush(grad);
-		p.drawRect(0, 0, kSize, kSize);
-		return pm;
+		constexpr auto kSize = 256;
+		QImage img(kSize, kSize, QImage::Format_ARGB32_Premultiplied);
+		img.fill(Qt::transparent);
+		const auto half = kSize * 0.5;
+		const auto invHalf = 1.0 / half;
+		const auto tr = double(tint.red());
+		const auto tg = double(tint.green());
+		const auto tb = double(tint.blue());
+
+		for (auto y = 0; y < kSize; ++y) {
+			auto *row = reinterpret_cast<QRgb*>(img.scanLine(y));
+			const auto dy = (y + 0.5 - half) * invHalf;
+			for (auto x = 0; x < kSize; ++x) {
+				const auto dx = (x + 0.5 - half) * invHalf;
+				const auto d = std::sqrt(dx * dx + dy * dy);
+				if (d >= 1.0) {
+					row[x] = 0;
+					continue;
+				}
+				const auto f = 1.0 - d;
+				// Smooth C2 falloff + subtle triangular dither to eliminate 8-bit banding.
+				const auto falloff = f * f * f * (3.0 - 2.0 * f);
+				const auto dither = (HashUnit(x, y, 1) + HashUnit(x, y, 2) - 1.0) * 0.65;
+				const auto a = std::clamp(int(std::lround(falloff * 255.0 + dither)), 0, 255);
+				const auto r = (int(std::lround(tr)) * a + 127) / 255;
+				const auto g = (int(std::lround(tg)) * a + 127) / 255;
+				const auto b = (int(std::lround(tb)) * a + 127) / 255;
+				row[x] = qRgba(r, g, b, a);
+			}
+		}
+		return QPixmap::fromImage(img);
 	}
 
 	QPixmap _glowWhite;
+	QColor _glowWhiteColor;
 	QPixmap _glowCool;
+	QColor _glowCoolColor;
 	QPixmap _particle;
+	QColor _particleColor;
 	QPixmap _logo;
 	QString _logoText;
 	int _logoGlow = -1;
@@ -239,6 +305,12 @@ public:
 
 	Kind kind() const {
 		return _kind;
+	}
+
+	void promoteKind(Kind kind) {
+		if (_kind == Kind::Panel && (kind == Kind::Player || kind == Kind::Chat)) {
+			_kind = kind;
+		}
 	}
 
 	void setOpenChatMode(bool openChat, QRect visualizerDirtyRect) {
@@ -290,6 +362,7 @@ public:
 		if (_kind == Kind::Panel || _kind == Kind::Dialogs) {
 			return;
 		}
+		advanceAudio(dt, settings);
 		if (_width <= 0 || _height <= 0) {
 			return;
 		}
@@ -327,7 +400,20 @@ public:
 			}
 		}
 
-		advanceAudio(dt, settings);
+		if (settings.cursorFieldEnabled && cursorLocal.has_value()) {
+			if (!_ringInitialized) {
+				_ringPos = *cursorLocal;
+				_ringInitialized = true;
+			} else {
+				const auto speedNorm = std::clamp(settings.cursorFollowSpeed, 10, 100) / 100.0;
+				const auto followRate = 1.5 + speedNorm * 18.5;
+				const auto follow = 1.0 - std::exp(-followRate * dt);
+				_ringPos += (*cursorLocal - _ringPos) * follow;
+			}
+			_ringPresence = std::min(1.0, _ringPresence + dt * 4.5);
+		} else {
+			_ringPresence = std::max(0.0, _ringPresence - dt * 2.2);
+		}
 	}
 
 	void advanceAudio(double dt, const Settings &settings) {
@@ -363,25 +449,34 @@ public:
 			double tSec,
 			const Settings &settings,
 			double alphaScale = 1.0,
-			double yOffset = 0.0) const {
+			double yOffset = 0.0,
+			QPointF winOffset = QPointF(),
+			QSize winSize = QSize()) const {
 		const auto strength = (settings.bgGlowIntensity / 100.0) * alphaScale;
-		if (strength <= 0.005 || _width <= 0 || _height <= 0) {
+		if (strength <= 0.005) {
 			return;
 		}
+		const auto canvasW = (winSize.width() > 0) ? double(winSize.width()) : double(_width);
+		const auto canvasH = (winSize.height() > 0) ? double(winSize.height()) : double(_height);
+		if (canvasW <= 0.0 || canvasH <= 0.0) {
+			return;
+		}
+		const auto isDark = IsDarkPalette();
 		auto &sprites = SpriteCache::Instance();
-		const auto &cool = sprites.glowCool();
-		const auto &white = sprites.glowWhite();
-		const auto minDim = double(std::min(_width, _height));
+		const auto &cool = sprites.glowSecondary(ResolveGlowColor(settings, isDark, true));
+		const auto &white = sprites.glowPrimary(ResolveGlowColor(settings, isDark, false));
+		const auto minDim = std::min(canvasW, canvasH);
 
 		p.save();
-		// Soft radial sprites do not need expensive CPU bilinear filtering.
-		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 		for (const auto &orb : kAmbientGlows) {
-			const auto gx = (orb.baseX + std::sin(tSec * orb.speedX + orb.phase) * orb.ampX) * _width;
-			const auto gy = (orb.baseY + std::cos(tSec * orb.speedY + orb.phase * 1.3) * orb.ampY) * _height + yOffset;
-			const auto pulse = 0.72 + 0.28 * std::sin(tSec * orb.pulseSpeed + orb.phase);
-			const auto r = orb.radiusFrac * minDim * (0.92 + 0.12 * pulse);
-			const auto alpha = std::clamp(0.18 * strength * orb.weight * pulse, 0.0, 1.0);
+			// Keep radius & opacity steady and only drift position smoothly at 60 FPS
+			// so 8-bit framebuffer quantization never causes 2 FPS shrinking steps.
+			const auto gx = (orb.baseX + std::sin(tSec * orb.speedX + orb.phase) * orb.ampX) * canvasW - winOffset.x();
+			const auto gy = (orb.baseY + std::cos(tSec * orb.speedY + orb.phase * 1.3) * orb.ampY) * canvasH - winOffset.y() + yOffset;
+			const auto r = orb.radiusFrac * minDim;
+			const auto baseAlpha = isDark ? 0.16 : 0.36;
+			const auto alpha = std::clamp(baseAlpha * strength * orb.weight, 0.0, 1.0);
 			if (alpha <= 0.002) {
 				continue;
 			}
@@ -398,11 +493,12 @@ public:
 			double alphaScale = 1.0,
 			double yOffset = 0.0) const {
 		const auto szScale = settings.particleSize / 100.0;
-		const auto &sprite = SpriteCache::Instance().particle();
+		const auto &sprite = SpriteCache::Instance().particle(
+			ResolveParticleColor(settings, IsDarkPalette()));
 		const auto srcRect = QRectF(sprite.rect());
 
 		p.save();
-		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 		for (const auto &pt : _particles) {
 			const auto twinkle = 0.78 + 0.22 * std::sin(pt.twinklePhase);
 			const auto alpha = std::clamp(pt.baseAlpha * twinkle, 0.25, 1.0) * alphaScale;
@@ -413,6 +509,83 @@ public:
 				sprite,
 				srcRect);
 		}
+		p.restore();
+	}
+
+	void paintAntigravityField(
+			QPainter &p,
+			double tSec,
+			const Settings &settings) const {
+		if (!settings.cursorFieldEnabled || _ringPresence <= 0.01 || _width <= 0 || _height <= 0) {
+			return;
+		}
+		const auto densityNorm = std::clamp(settings.cursorFieldDensity, 15, 100) / 100.0;
+		const auto cell = 64.0 - densityNorm * 42.0; // 15% -> ~58px (sparse), 100% -> 22px (dense)
+		const auto sizeScale = std::clamp(settings.cursorFieldSize, 40, 200) / 100.0;
+		constexpr auto kMaxR = 590.0;
+		const auto rx = _ringPos.x();
+		const auto ry = _ringPos.y();
+
+		const auto minCx = std::max(0, int(std::floor((rx - kMaxR) / cell)));
+		const auto maxCx = std::min(int(std::ceil(_width / cell)), int(std::ceil((rx + kMaxR) / cell)));
+		const auto minCy = std::max(0, int(std::floor((ry - kMaxR) / cell)));
+		const auto maxCy = std::min(int(std::ceil(_height / cell)), int(std::ceil((ry + kMaxR) / cell)));
+
+		const auto haloBase = ResolveHaloColor(settings, IsDarkPalette());
+
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing, true);
+		p.setBrush(Qt::NoBrush);
+
+		QPen pen;
+		pen.setCapStyle(Qt::RoundCap);
+
+		for (auto cy = minCy; cy <= maxCy; ++cy) {
+			const auto rowOffset = (cy & 1) ? (cell * 0.5) : 0.0;
+			for (auto cx = minCx; cx <= maxCx; ++cx) {
+				const auto jx = (HashUnit(cx, cy, 11) - 0.5) * 0.72 * cell;
+				const auto jy = (HashUnit(cx, cy, 23) - 0.5) * 0.72 * cell;
+				const auto px = cx * cell + rowOffset + jx;
+				const auto py = cy * cell + jy;
+
+				const auto dx = px - rx;
+				const auto dy = py - ry;
+				const auto distSq = dx * dx + dy * dy;
+				if (distSq < 1024.0 || distSq > kMaxR * kMaxR) {
+					continue;
+				}
+				const auto dist = std::sqrt(distSq);
+				const auto ux = dx / dist;
+				const auto uy = dy / dist;
+				const auto angle = std::atan2(dy, dx);
+
+				const auto ringR = 256.0
+					+ 32.0 * std::sin(tSec * 1.35 + angle * 2.0)
+					+ 18.0 * std::cos(tSec * 0.90 - angle * 3.0);
+				const auto delta = (dist - ringR) / 176.0;
+				const auto band = std::exp(-delta * delta);
+				if (band < 0.06) {
+					continue;
+				}
+
+				const auto ripple = std::sin(dist * 0.022 - tSec * 2.4 + angle) * 10.0 * band;
+				const auto disp = 16.0 * band + ripple;
+				const auto drawX = px + ux * disp;
+				const auto drawY = py + uy * disp;
+
+				const auto halfLen = (2.0 + 5.2 * band) * sizeScale;
+				const auto penW = std::max(0.8, (1.6 + 1.4 * band) * sizeScale);
+				const auto alpha = int(std::lround(std::clamp(band * _ringPresence * 0.90, 0.0, 0.95) * 255.0));
+
+				pen.setColor(QColor(haloBase.red(), haloBase.green(), haloBase.blue(), alpha));
+				pen.setWidthF(penW);
+				p.setPen(pen);
+				p.drawLine(
+					QPointF(drawX - ux * halfLen, drawY - uy * halfLen),
+					QPointF(drawX + ux * halfLen, drawY + uy * halfLen));
+			}
+		}
+
 		p.restore();
 	}
 
@@ -437,18 +610,19 @@ public:
 		const auto g = settings.logoGlowIntensity / 100.0;
 
 		p.save();
-		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
 		if (showLogo && g > 0.005) {
-			const auto breath = 0.5 - 0.5 * std::cos(tSec * (kTwoPi / 6.0));
-			const auto scale = 0.96 + 0.10 * breath;
-			const auto glowOpacity = (0.65 + 0.25 * breath) * 0.22 * g * logoOpacity;
-			const auto rx = 180.0 * scale * (double(logoPixelSize) / 46.0);
-			const auto ry = 92.0 * scale * (double(logoPixelSize) / 46.0);
-			const auto &glowSprite = SpriteCache::Instance().glowCool();
+			const auto driftX = std::sin(tSec * 0.45) * 10.0;
+			const auto driftY = std::cos(tSec * 0.35) * 6.0;
+			const auto glowOpacity = 0.18 * g * logoOpacity;
+			const auto rx = 185.0 * (double(logoPixelSize) / 46.0);
+			const auto ry = 95.0 * (double(logoPixelSize) / 46.0);
+			const auto &glowSprite = SpriteCache::Instance().glowSecondary(
+				ResolveGlowColor(settings, IsDarkPalette(), true));
 			p.setOpacity(std::clamp(glowOpacity, 0.0, 1.0));
 			p.drawPixmap(
-				QRectF(cx - rx, cy - ry, rx * 2.0, ry * 2.0),
+				QRectF(cx + driftX - rx, cy + driftY - ry, rx * 2.0, ry * 2.0),
 				glowSprite,
 				glowSprite.rect());
 		}
@@ -491,6 +665,7 @@ public:
 		}
 		const auto aw = rect.width();
 		const auto ah = rect.height();
+		const auto visBase = ResolveVisualizerColor(settings, IsDarkPalette());
 
 		if (settings.audioStyle == AudioStyle::Wave) {
 			const auto cy = rect.top() + ah * 0.5;
@@ -514,7 +689,7 @@ public:
 			}
 			p.save();
 			p.setRenderHint(QPainter::Antialiasing, true);
-			QPen pen(QColor(255, 255, 255, int(std::lround(255.0 * std::clamp(baseAlphaScale, 0.0, 1.0)))), 1.8);
+			QPen pen(QColor(visBase.red(), visBase.green(), visBase.blue(), int(std::lround(255.0 * std::clamp(baseAlphaScale, 0.0, 1.0)))), 1.8);
 			pen.setCapStyle(Qt::RoundCap);
 			p.setPen(pen);
 			p.setBrush(Qt::NoBrush);
@@ -523,8 +698,21 @@ public:
 			return;
 		}
 
-		const auto step = aw / double(kAudioBarCount);
-		const auto barW = std::max(2.0, step * 0.46);
+		auto barW = double(std::clamp(settings.audioBarWidth, 1, 6));
+		auto barGap = double(std::clamp(settings.audioBarGap, 1, 8));
+		const auto desiredW = kAudioBarCount * barW + (kAudioBarCount - 1) * barGap;
+		if (desiredW > aw && desiredW > 1.0) {
+			const auto scale = aw / desiredW;
+			barW = std::max(1.0, barW * scale);
+			barGap = std::max(0.5, barGap * scale);
+		}
+		const auto totalW = kAudioBarCount * barW + (kAudioBarCount - 1) * barGap;
+		const auto startX = rect.center().x() - totalW * 0.5;
+		const auto step = barW + barGap;
+		const auto radius = barW * 0.5;
+
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing, true);
 		p.setPen(Qt::NoPen);
 
 		for (auto i = 0; i < kAudioBarCount; ++i) {
@@ -541,17 +729,68 @@ public:
 			}
 
 			const auto clamped = std::clamp(double(val), 0.0, 1.0);
-			const auto x = rect.left() + i * step + (step - barW) * 0.5;
-			const auto barH = std::max(2.5, clamped * (ah - 3.0));
+			const auto x = startX + i * step;
+			const auto barH = std::max(3.0, clamped * (ah - 3.0));
 			const auto y = (settings.audioStyle == AudioStyle::Mirror)
 				? (rect.top() + (ah - barH) * 0.5)
 				: (rect.top() + ah - barH - 1.5);
-			// Crisp bright white bars (#FFFFFF).
-			const auto alpha = std::clamp((0.62 + clamped * 0.38) * baseAlphaScale, 0.0, 1.0);
-			p.fillRect(
-				QRectF(x, y, barW, barH),
-				QColor(255, 255, 255, int(std::lround(alpha * 255.0))));
+			// Crisp bright thin bars using custom or theme-adapted color.
+			const auto alpha = std::clamp((0.68 + clamped * 0.32) * baseAlphaScale, 0.0, 1.0);
+			p.setBrush(QColor(visBase.red(), visBase.green(), visBase.blue(), int(std::lround(alpha * 255.0))));
+			p.drawRoundedRect(QRectF(x, y, barW, barH), radius, radius);
 		}
+		p.restore();
+	}
+
+	void paintVerticalVisualizer(
+			QPainter &p,
+			double tSec,
+			const QRectF &rect,
+			const Settings &settings) const {
+		if (!settings.audioEnabled || rect.width() < 20.0 || rect.height() < 48.0) {
+			return;
+		}
+		auto barH = double(std::clamp(settings.audioBarWidth, 1, 6));
+		auto barGap = double(std::clamp(settings.audioBarGap, 1, 8)) + 1.0;
+		const auto maxUsableH = std::min(rect.height() - 20.0, 260.0);
+		const auto desiredH = kAudioBarCount * barH + (kAudioBarCount - 1) * barGap;
+		if (desiredH > maxUsableH && desiredH > 1.0) {
+			const auto scale = maxUsableH / desiredH;
+			barH = std::max(1.0, barH * scale);
+			barGap = std::max(1.0, barGap * scale);
+		}
+		const auto totalH = kAudioBarCount * barH + (kAudioBarCount - 1) * barGap;
+		const auto startY = rect.center().y() - totalH * 0.5;
+		const auto step = barH + barGap;
+		const auto cx = rect.center().x();
+		const auto maxBarW = std::max(8.0, rect.width() * 0.64);
+		const auto radius = barH * 0.5;
+
+		const auto visBase = ResolveVisualizerColor(settings, IsDarkPalette());
+
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing, true);
+		p.setPen(Qt::NoPen);
+
+		for (auto i = 0; i < kAudioBarCount; ++i) {
+			const auto centerIdx = (kAudioBarCount - 1) * 0.5;
+			const auto distFromCenter = std::abs(double(i) - centerIdx) / centerIdx;
+			const auto freqIdx = std::min(
+				kAudioBarCount - 1,
+				int(std::floor(distFromCenter * (kAudioBarCount - 1))));
+			const auto val = std::clamp(double(_smoothSpectrum[freqIdx]), 0.0, 1.0);
+			const auto idleWave = 0.06 + 0.05 * (0.5 + 0.5 * std::sin(tSec * 2.2 - distFromCenter * 4.5));
+			const auto level = std::max(val, idleWave * (1.0 - distFromCenter * 0.45));
+
+			const auto w = std::max(3.5, level * maxBarW);
+			const auto y = startY + i * step;
+			const auto alpha = _audioActive || !_audioSettled
+				? std::clamp(0.32 + val * 0.68, 0.0, 1.0)
+				: std::clamp(0.18 + (1.0 - distFromCenter) * 0.16, 0.0, 0.4);
+			p.setBrush(QColor(visBase.red(), visBase.green(), visBase.blue(), int(std::lround(alpha * 255.0))));
+			p.drawRoundedRect(QRectF(cx - w * 0.5, y, w, barH), radius, radius);
+		}
+		p.restore();
 	}
 
 	bool shouldAnimatePlayer(const Settings &settings) const {
@@ -612,6 +851,9 @@ private:
 	bool _audioSettled = true;
 	bool _isOpenChat = false;
 	QRect _openChatDirtyRect;
+	QPointF _ringPos;
+	bool _ringInitialized = false;
+	double _ringPresence = 0.0;
 
 };
 
@@ -626,6 +868,7 @@ public:
 		const auto raw = widget.get();
 		for (auto &entry : _entries) {
 			if (entry.widget == raw) {
+				entry.state->promoteKind(kind);
 				return *entry.state;
 			}
 		}
@@ -704,14 +947,15 @@ private:
 				continue;
 			}
 			const auto isActiveWin = !win || win->isActiveWindow();
-			if (!isActiveWin && (_tickCount % 8) != 0) {
+			if (!isActiveWin && (_tickCount % 15) != 0) {
 				continue;
 			}
 
 			const auto kind = entry.state->kind();
 			if (kind == SceneState::Kind::Player) {
 				entry.state->advance(dt, tSec, settings, std::nullopt);
-				if (entry.state->shouldAnimatePlayer(settings)) {
+				if (entry.state->shouldAnimatePlayer(settings)
+					|| (settings.enabled && settings.uiGlowEnabled)) {
 					w->update();
 				}
 				continue;
@@ -748,34 +992,15 @@ private:
 			}
 
 			std::optional<QPointF> cursorLocal;
-			if (settings.mouseInteract && isActiveWin) {
+			if ((settings.mouseInteract || settings.cursorFieldEnabled) && isActiveWin) {
 				const auto local = w->mapFromGlobal(globalCursor);
 				if (w->rect().contains(local)) {
 					cursorLocal = QPointF(local);
 				}
 			}
 
-			if (entry.state->isOpenChat()) {
-				// Open chat has HistoryInner message bubbles on top:
-				// update full background at ~15 FPS, and update only the small
-				// visualizer dirty rect on odd frames when audio is active (~30 FPS).
-				if ((_tickCount & 1) == 0) {
-					entry.state->advance(dt * 2.0, tSec, settings, cursorLocal);
-					w->update();
-				} else if (settings.audioEnabled && settings.showVisualizerInChat) {
-					entry.state->advanceAudio(dt, settings);
-					if (entry.state->isAudioActiveOrDecaying()) {
-						const auto dirty = entry.state->openChatDirtyRect();
-						if (!dirty.isEmpty()) {
-							w->update(dirty);
-						}
-					}
-				}
-			} else {
-				// Empty chat screen has no messages on top: full 30 FPS.
-				entry.state->advance(dt, tSec, settings, cursorLocal);
-				w->update();
-			}
+			entry.state->advance(dt, tSec, settings, cursorLocal);
+			w->update();
 		}
 	}
 
@@ -805,9 +1030,15 @@ void PaintChatBackground(
 
 	p.save();
 	p.setClipRect(clip);
-	p.fillRect(clip, QColor(0, 0, 0));
-	state.paintGlows(p, mgr.elapsedSeconds(), settings);
+	const auto isDark = IsDarkPalette();
+	p.fillRect(clip, isDark ? QColor(0, 0, 0) : st::windowBg->c);
+	const auto tSec = mgr.elapsedSeconds();
+	const auto *win = widget->window();
+	const auto winOffset = win ? QPointF(widget->mapTo(win, QPoint(0, 0))) : QPointF();
+	const auto winSize = win ? win->size() : fillSize;
+	state.paintGlows(p, tSec, settings, 1.0, 0.0, winOffset, winSize);
 	state.paintParticles(p, settings);
+	state.paintAntigravityField(p, tSec, settings);
 	p.restore();
 }
 
@@ -897,10 +1128,13 @@ void PaintDialogsOverlay(
 	state.ensureSize(widget->width(), vh, std::max(10, settings.particleCount / 3));
 
 	const auto yOffset = double(std::max(0, -widget->y()));
+	const auto *win = widget->window();
+	const auto winOffset = win ? QPointF(widget->mapTo(win, QPoint(0, 0))) : QPointF();
+	const auto winSize = win ? win->size() : QSize(widget->width(), vh);
 	p.save();
 	p.setClipRect(clip);
 	if (settings.uiGlowEnabled) {
-		state.paintGlows(p, mgr.elapsedSeconds(), settings, 0.38, yOffset);
+		state.paintGlows(p, mgr.elapsedSeconds(), settings, 0.52, yOffset, winOffset, winSize);
 	}
 	if (settings.showParticlesInDialogs) {
 		state.paintParticles(p, settings, 0.34, yOffset);
@@ -918,61 +1152,130 @@ void PaintPanelGlow(
 		return;
 	}
 	auto &mgr = HostManager::Instance();
-	mgr.stateFor(widget, SceneState::Kind::Panel);
+	auto &state = mgr.stateFor(widget, SceneState::Kind::Panel);
 	const auto tSec = mgr.elapsedSeconds();
 	const auto strength = std::max(0.25, settings.bgGlowIntensity / 100.0);
 
-	auto &sprites = SpriteCache::Instance();
-	const auto &cool = sprites.glowCool();
-	const auto &white = sprites.glowWhite();
+	const auto *win = widget->window();
+	const auto winOffset = win ? QPointF(widget->mapTo(win, QPoint(0, 0))) : QPointF();
+	const auto winSize = win ? win->size() : area.size();
 
+	const auto isDark = IsDarkPalette();
+	const auto specBase = ResolveGlowColor(settings, isDark, false);
 	p.save();
 	p.setClipRect(area);
-	p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+	// Unified window-space ambient glow so adjacent panels flow seamlessly.
+	state.paintGlows(p, tSec, settings, isDark ? 0.56 : 0.85, 0.0, winOffset, winSize);
 
-	const auto maxDim = double(std::max(area.width(), area.height()));
-	const auto r1 = std::max(70.0, maxDim * 0.42);
-	const auto x1 = area.left() + (0.28 + 0.18 * std::sin(tSec * 0.35)) * area.width();
-	const auto y1 = area.top() + (0.50 + 0.25 * std::cos(tSec * 0.28)) * area.height();
-	const auto a1 = std::clamp(0.11 * strength, 0.0, 0.25);
-	p.setOpacity(a1);
-	p.drawPixmap(QRectF(x1 - r1, y1 - r1, r1 * 2.0, r1 * 2.0), cool, cool.rect());
-
-	const auto r2 = std::max(60.0, maxDim * 0.34);
-	const auto x2 = area.left() + (0.74 + 0.16 * std::cos(tSec * 0.27 + 1.7)) * area.width();
-	const auto y2 = area.top() + (0.50 + 0.25 * std::sin(tSec * 0.33 + 1.1)) * area.height();
-	const auto a2 = std::clamp(0.09 * strength, 0.0, 0.22);
-	p.setOpacity(a2);
-	p.drawPixmap(QRectF(x2 - r2, y2 - r2, r2 * 2.0, r2 * 2.0), white, white.rect());
+	// Unified window-space diagonal specular sheen ("spec") gliding across the whole client.
+	if (winSize.width() > 0 && winSize.height() > 0) {
+		const auto phase = 0.5 + 0.5 * std::sin(tSec * 0.28);
+		const auto specCenter = 0.12 + 0.76 * phase;
+		QLinearGradient specGrad(
+			QPointF(-winOffset.x(), -winOffset.y()),
+			QPointF(winSize.width() - winOffset.x(), winSize.height() - winOffset.y()));
+		const auto peakAlpha = int(std::lround(std::clamp((isDark ? 18.0 : 44.0) * strength, 0.0, 56.0)));
+		specGrad.setColorAt(0.0, QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(std::clamp(specCenter - 0.14, 0.01, 0.97), QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(std::clamp(specCenter, 0.02, 0.98), QColor(specBase.red(), specBase.green(), specBase.blue(), peakAlpha));
+		specGrad.setColorAt(std::clamp(specCenter + 0.14, 0.03, 0.99), QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(1.0, QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		p.setOpacity(1.0);
+		p.fillRect(area, specGrad);
+	}
 
 	if (edge == PanelGlowEdge::Bottom || edge == PanelGlowEdge::Top) {
 		const auto y = (edge == PanelGlowEdge::Bottom)
 			? (area.bottom() - 0.5)
 			: (area.top() + 0.5);
-		const auto center = 0.5 + 0.26 * std::sin(tSec * 0.55);
+		const auto center = 0.5 + 0.28 * std::sin(tSec * 0.55);
 		QLinearGradient lineGrad(area.left(), y, area.right(), y);
 		lineGrad.setColorAt(0.0, QColor(255, 255, 255, 0));
-		lineGrad.setColorAt(std::clamp(center - 0.25, 0.01, 0.98), QColor(225, 235, 255, 16));
-		lineGrad.setColorAt(std::clamp(center, 0.02, 0.99), QColor(255, 255, 255, int(std::lround(46.0 * strength))));
-		lineGrad.setColorAt(std::clamp(center + 0.25, 0.02, 0.99), QColor(225, 235, 255, 16));
+		lineGrad.setColorAt(std::clamp(center - 0.24, 0.01, 0.98), QColor(225, 235, 255, 16));
+		lineGrad.setColorAt(std::clamp(center, 0.02, 0.99), QColor(255, 255, 255, int(std::lround(48.0 * strength))));
+		lineGrad.setColorAt(std::clamp(center + 0.24, 0.02, 0.99), QColor(225, 235, 255, 16));
 		lineGrad.setColorAt(1.0, QColor(255, 255, 255, 0));
 		p.setOpacity(1.0);
 		p.setPen(QPen(QBrush(lineGrad), 1.0));
 		p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
-	} else if (edge == PanelGlowEdge::Right) {
-		const auto x = area.right() - 0.5;
-		const auto center = 0.5 + 0.26 * std::sin(tSec * 0.45);
+	} else if (edge == PanelGlowEdge::Right || edge == PanelGlowEdge::Left) {
+		const auto x = (edge == PanelGlowEdge::Right)
+			? (area.right() - 0.5)
+			: (area.left() + 0.5);
+		const auto center = 0.5 + 0.28 * std::sin(tSec * 0.45);
 		QLinearGradient lineGrad(x, area.top(), x, area.bottom());
 		lineGrad.setColorAt(0.0, QColor(255, 255, 255, 0));
-		lineGrad.setColorAt(std::clamp(center - 0.25, 0.01, 0.98), QColor(225, 235, 255, 16));
+		lineGrad.setColorAt(std::clamp(center - 0.24, 0.01, 0.98), QColor(225, 235, 255, 16));
 		lineGrad.setColorAt(std::clamp(center, 0.02, 0.99), QColor(255, 255, 255, int(std::lround(44.0 * strength))));
-		lineGrad.setColorAt(std::clamp(center + 0.25, 0.02, 0.99), QColor(225, 235, 255, 16));
+		lineGrad.setColorAt(std::clamp(center + 0.24, 0.02, 0.99), QColor(225, 235, 255, 16));
 		lineGrad.setColorAt(1.0, QColor(255, 255, 255, 0));
 		p.setOpacity(1.0);
 		p.setPen(QPen(QBrush(lineGrad), 1.0));
 		p.drawLine(QPointF(x, area.top()), QPointF(x, area.bottom()));
 	}
 
+	p.restore();
+}
+
+void PaintRoundedGlassCard(
+		not_null<QWidget*> widget,
+		QPainter &p,
+		QRect area,
+		int radius) {
+	const auto settings = CurrentSettings();
+	if (!settings.enabled || !settings.uiGlowEnabled || area.width() < 16 || area.height() < 16) {
+		return;
+	}
+	auto &mgr = HostManager::Instance();
+	auto &state = mgr.stateFor(widget, SceneState::Kind::Panel);
+	const auto tSec = mgr.elapsedSeconds();
+	const auto strength = std::max(0.25, settings.bgGlowIntensity / 100.0);
+
+	const auto *win = widget->window();
+	const auto winOffset = win ? QPointF(widget->mapTo(win, QPoint(0, 0))) : QPointF();
+	const auto winSize = win ? win->size() : area.size();
+
+	QPainterPath clipPath;
+	const auto rectF = QRectF(area).adjusted(0.5, 0.5, -0.5, -0.5);
+	clipPath.addRoundedRect(rectF, radius, radius);
+
+	const auto isDark = IsDarkPalette();
+	const auto specBase = ResolveGlowColor(settings, isDark, false);
+
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing, true);
+	p.setClipPath(clipPath);
+	p.fillRect(area, isDark ? QColor(8, 10, 14, 210) : QColor(242, 246, 253, 225));
+	state.paintGlows(p, tSec, settings, isDark ? 0.65 : 0.90, 0.0, winOffset, winSize);
+
+	if (winSize.width() > 0 && winSize.height() > 0) {
+		const auto phase = 0.5 + 0.5 * std::sin(tSec * 0.28);
+		const auto specCenter = 0.12 + 0.76 * phase;
+		QLinearGradient specGrad(
+			QPointF(-winOffset.x(), -winOffset.y()),
+			QPointF(winSize.width() - winOffset.x(), winSize.height() - winOffset.y()));
+		const auto peakAlpha = int(std::lround(std::clamp((isDark ? 22.0 : 32.0) * strength, 0.0, 40.0)));
+		specGrad.setColorAt(0.0, QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(std::clamp(specCenter - 0.14, 0.01, 0.97), QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(std::clamp(specCenter, 0.02, 0.98), QColor(specBase.red(), specBase.green(), specBase.blue(), peakAlpha));
+		specGrad.setColorAt(std::clamp(specCenter + 0.14, 0.03, 0.99), QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		specGrad.setColorAt(1.0, QColor(specBase.red(), specBase.green(), specBase.blue(), 0));
+		p.setOpacity(1.0);
+		p.fillRect(area, specGrad);
+	}
+	p.restore();
+
+	// Soft animated specular border around the rounded glass card.
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing, true);
+	const auto borderPhase = 0.5 + 0.5 * std::sin(tSec * 0.45);
+	QLinearGradient borderGrad(rectF.topLeft(), rectF.bottomRight());
+	borderGrad.setColorAt(0.0, QColor(specBase.red(), specBase.green(), specBase.blue(), int(std::lround((16.0 + 20.0 * borderPhase) * strength))));
+	borderGrad.setColorAt(0.5, QColor(specBase.red(), specBase.green(), specBase.blue(), int(std::lround(12.0 * strength))));
+	borderGrad.setColorAt(1.0, QColor(specBase.red(), specBase.green(), specBase.blue(), int(std::lround((16.0 + 20.0 * (1.0 - borderPhase)) * strength))));
+	p.setPen(QPen(QBrush(borderGrad), 1.0));
+	p.setBrush(Qt::NoBrush);
+	p.drawPath(clipPath);
 	p.restore();
 }
 
@@ -992,6 +1295,23 @@ void PaintPlayerVisualizer(
 
 	p.save();
 	state.paintVisualizer(p, QRectF(area), settings, 0.85);
+	p.restore();
+}
+
+void PaintVerticalVisualizer(
+		not_null<QWidget*> widget,
+		QPainter &p,
+		QRect area) {
+	const auto settings = CurrentSettings();
+	if (!settings.enabled || !settings.audioEnabled || area.height() < 56) {
+		return;
+	}
+	auto &mgr = HostManager::Instance();
+	auto &state = mgr.stateFor(widget, SceneState::Kind::Player);
+
+	p.save();
+	p.setClipRect(area);
+	state.paintVerticalVisualizer(p, mgr.elapsedSeconds(), QRectF(area), settings);
 	p.restore();
 }
 

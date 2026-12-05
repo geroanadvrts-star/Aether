@@ -10,15 +10,20 @@ This file is part of Herogram, a Telegram Desktop fork.
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
+#include "ui/widgets/color_editor.h"
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
+#include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
+
+#include <QtGui/QColor>
+#include <QtGui/QPainter>
 
 namespace Senta {
 namespace {
@@ -88,6 +93,12 @@ void BuildSettingsBox(
 		rpl::single(u"Apply .senta Black Theme"_q),
 		st::settingsButtonNoIcon)->setClickedCallback([=] {
 		ApplyTheme(window);
+	});
+	::Settings::AddButtonWithIcon(
+		container,
+		rpl::single(u"Apply .senta White Theme"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		ApplyLightTheme(window);
 	});
 
 	Ui::AddDivider(container);
@@ -209,6 +220,45 @@ void BuildSettingsBox(
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddDivider(container);
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Cursor Halo Particles"_q));
+
+	addToggle(u"Enable cursor halo field"_q, state->cursorFieldEnabled, [=](bool v) {
+		state->cursorFieldEnabled = v;
+	});
+
+	AddIntSlider(
+		container,
+		u"Halo particle density"_q,
+		15,
+		100,
+		5,
+		state->cursorFieldDensity,
+		formatPercent,
+		[=](int v) { state->cursorFieldDensity = v; save(); });
+
+	AddIntSlider(
+		container,
+		u"Halo particle size"_q,
+		40,
+		200,
+		5,
+		state->cursorFieldSize,
+		formatPercent,
+		[=](int v) { state->cursorFieldSize = v; save(); });
+
+	AddIntSlider(
+		container,
+		u"Cursor follow speed"_q,
+		10,
+		100,
+		5,
+		state->cursorFollowSpeed,
+		formatPercent,
+		[=](int v) { state->cursorFollowSpeed = v; save(); });
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Telegram Audio Visualizer"_q));
 
 	addToggle(u"Enable audio visualizer"_q, state->audioEnabled, [=](bool v) {
@@ -237,6 +287,8 @@ void BuildSettingsBox(
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 
+	const auto formatPx = [](int v) { return QString::number(v) + u" px"_q; };
+
 	AddIntSlider(
 		container,
 		u"Audio sensitivity"_q,
@@ -246,6 +298,170 @@ void BuildSettingsBox(
 		state->audioSensitivity,
 		formatPercent,
 		[=](int v) { state->audioSensitivity = v; save(); });
+
+	AddIntSlider(
+		container,
+		u"Visualizer bar width"_q,
+		1,
+		6,
+		1,
+		state->audioBarWidth,
+		formatPx,
+		[=](int v) { state->audioBarWidth = v; save(); });
+
+	AddIntSlider(
+		container,
+		u"Visualizer bar spacing"_q,
+		1,
+		8,
+		1,
+		state->audioBarGap,
+		formatPx,
+		[=](int v) { state->audioBarGap = v; save(); });
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Custom Colors (Light & Dark)"_q));
+
+	struct ColorSwatchRow {
+		Fn<void()> refresh;
+	};
+	const auto swatchRows = box->lifetime().make_state<std::vector<ColorSwatchRow>>();
+
+	const auto addColorPickerRow = [&](
+			const QString &label,
+			const QColor &defaultDark,
+			const QColor &defaultLight,
+			Fn<QString()> getter,
+			Fn<void(QString)> setter) {
+		const auto button = ::Settings::AddButtonWithIcon(
+			container,
+			rpl::single(label),
+			st::settingsButtonNoIcon);
+		const auto swatch = Ui::CreateChild<Ui::RpWidget>(button.get());
+		swatch->resize(24, 24);
+		swatch->setAttribute(Qt::WA_TransparentForMouseEvents);
+		button->sizeValue(
+		) | rpl::on_next([=](QSize size) {
+			swatch->move(
+				size.width() - swatch->width() - st::settingsButtonNoIcon.padding.right(),
+				(size.height() - swatch->height()) / 2);
+		}, swatch->lifetime());
+		swatch->paintRequest(
+		) | rpl::on_next([=] {
+			QPainter p(swatch);
+			p.setRenderHint(QPainter::Antialiasing, true);
+			const auto hex = getter();
+			const auto fallback = Window::Theme::IsNightMode()
+				? defaultDark
+				: defaultLight;
+			const auto col = (!hex.isEmpty() && QColor(hex).isValid())
+				? QColor(hex)
+				: fallback;
+			p.setBrush(col);
+			p.setPen(QPen(st::windowSubTextFg->c, 1.2));
+			p.drawEllipse(QRectF(2.0, 2.0, 20.0, 20.0));
+		}, swatch->lifetime());
+
+		swatchRows->push_back({ [=] { swatch->update(); } });
+
+		button->setClickedCallback([=] {
+			const auto hex = getter();
+			const auto fallback = Window::Theme::IsNightMode()
+				? defaultDark
+				: defaultLight;
+			const auto initial = (!hex.isEmpty() && QColor(hex).isValid())
+				? QColor(hex)
+				: fallback;
+			box->uiShow()->showBox(Box([=](not_null<Ui::GenericBox*> pickerBox) {
+				pickerBox->setTitle(rpl::single(label));
+				const auto editor = pickerBox->addRow(
+					object_ptr<ColorEditor>(
+						pickerBox,
+						ColorEditor::Mode::HSL,
+						initial));
+				const auto apply = [=] {
+					setter(editor->color().name(QColor::HexRgb).toUpper());
+					save();
+					swatch->update();
+					pickerBox->closeBox();
+				};
+				editor->submitRequests(
+				) | rpl::on_next(apply, pickerBox->lifetime());
+				pickerBox->addButton(rpl::single(u"Apply"_q), apply);
+				pickerBox->addButton(rpl::single(u"Cancel"_q), [=] {
+					pickerBox->closeBox();
+				});
+				pickerBox->addLeftButton(rpl::single(u"Auto"_q), [=] {
+					setter(QString());
+					save();
+					swatch->update();
+					pickerBox->closeBox();
+				});
+			}));
+		});
+	};
+
+	addColorPickerRow(
+		u"Glow color"_q,
+		QColor(230, 240, 255),
+		QColor(72, 138, 255),
+		[=] { return state->glowColor; },
+		[=](QString v) { state->glowColor = std::move(v); });
+	addColorPickerRow(
+		u"Cursor halo color"_q,
+		QColor(255, 255, 255),
+		QColor(59, 130, 246),
+		[=] { return state->cursorFieldColor; },
+		[=](QString v) { state->cursorFieldColor = std::move(v); });
+	addColorPickerRow(
+		u"Visualizer color"_q,
+		QColor(255, 255, 255),
+		QColor(37, 99, 235),
+		[=] { return state->visualizerColor; },
+		[=](QString v) { state->visualizerColor = std::move(v); });
+	addColorPickerRow(
+		u"Text color"_q,
+		QColor(240, 243, 248),
+		QColor(24, 28, 36),
+		[=] { return state->customTextColor; },
+		[=](QString v) { state->customTextColor = std::move(v); });
+	addColorPickerRow(
+		u"Notification badge color"_q,
+		QColor(230, 235, 245),
+		QColor(59, 130, 246),
+		[=] { return state->customBadgeColor; },
+		[=](QString v) { state->customBadgeColor = std::move(v); });
+
+	::Settings::AddButtonWithIcon(
+		container,
+		rpl::single(u"Reset Custom Colors to Auto"_q),
+		st::settingsButtonNoIcon)->setClickedCallback([=] {
+		state->glowColor.clear();
+		state->cursorFieldColor.clear();
+		state->visualizerColor.clear();
+		state->customTextColor.clear();
+		state->customBadgeColor.clear();
+		save();
+		for (const auto &row : *swatchRows) {
+			row.refresh();
+		}
+		if (Window::Theme::IsNightMode()) {
+			ApplyTheme(window);
+		} else {
+			ApplyLightTheme(window);
+		}
+	});
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Extras"_q));
+
+	addToggle(u"Keep deleted messages (Anti-Delete)"_q, state->keepDeletedMessages, [=](bool v) {
+		state->keepDeletedMessages = v;
+	});
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 

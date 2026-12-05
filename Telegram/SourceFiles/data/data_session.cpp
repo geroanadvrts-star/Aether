@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "senta/senta_settings.h"
 #include "core/mime_type.h" // Core::IsMimeSticker
 #include "data/business/data_business_chatbots.h"
 #include "data/business/data_business_info.h"
@@ -3391,6 +3392,13 @@ void Session::processMessagesDeleted(
 		}
 	}
 	if (!toDestroy.empty()) {
+		if (Senta::CurrentSettings().keepDeletedMessages) {
+			for (const auto &item : toDestroy) {
+				Senta::MarkMessageDeleted(item->fullId());
+				requestItemTextRefresh(item);
+			}
+			return;
+		}
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {
 			item->destroy();
@@ -3415,6 +3423,13 @@ void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 		}
 	}
 	if (!toDestroy.empty()) {
+		if (Senta::CurrentSettings().keepDeletedMessages) {
+			for (const auto &item : toDestroy) {
+				Senta::MarkMessageDeleted(item->fullId());
+				requestItemTextRefresh(item);
+			}
+			return;
+		}
 		notifyItemsAboutToBeDestroyed(toDestroy);
 		for (const auto &item : toDestroy) {
 			item->destroy();

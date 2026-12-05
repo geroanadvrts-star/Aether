@@ -462,6 +462,11 @@ void Widget::paintEvent(QPaintEvent *e) {
 		QRect(0, 0, width(), st::mediaPlayerHeight + st::lineWidth));
 	if (!fill.isEmpty()) {
 		p.fillRect(fill, st::mediaPlayerBg);
+		Senta::PaintPanelGlow(
+			this,
+			p,
+			QRect(0, 0, width(), st::mediaPlayerHeight),
+			Senta::PanelGlowEdge::Bottom);
 	}
 	const auto visLeft = getNameLeft();
 	const auto visRight = _rightControls->x();
