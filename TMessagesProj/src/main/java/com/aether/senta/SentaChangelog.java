@@ -26,6 +26,26 @@ public final class SentaChangelog {
 
     private static final List<Entry> ENTRIES = Arrays.asList(
             new Entry(
+                    "v1.0.1",
+                    "2026-12-06",
+                    Arrays.asList(
+                            "Реальный Anti-Delete для личных чатов, групп и каналов с сохранением и пометкой «удалено» прямо во времени сообщения.",
+                            "Интерактивная палитра цветов (Hue/Sat/Brightness) для свечения, частиц, галактики/эквалайзера, текста и бейджей уведомлений.",
+                            "Плавные встроенные слайдеры прямо в настройках .senta (количество, скорость, размер частиц, яркость свечения и интенсивность эффектов).",
+                            "3 новых космических эффекта: Галактический вихрь (3D спираль), Дрейфующая матрица (плавающие круги из светящихся точек/крестиков) и Дыхание звёздной пыли при сообщениях.",
+                            "Кнопка быстрого перехода в «Избранное» (закладка) в верхней шапке списка чатов.",
+                            "Исправлена контрастность времени и галочек прочтения у своих сообщений в белой теме."
+                    ),
+                    Arrays.asList(
+                            "Full Anti-Delete across PMs, groups, and channels with persistent storage and inline 'deleted' timestamp badge.",
+                            "Interactive HSV color picker for glow, spec & particles, galaxy/visualizer, text, and notification badges.",
+                            "Smooth inline sliders directly inside .senta Visuals (particle count, speed, size, glow, and effect intensity).",
+                            "3 new cosmic effects: Galaxy Vortex (3D spiral), Drifting Matrix Fields (floating circular crosshair/dot grids), and Stardust Breath on messages.",
+                            "Quick Saved Messages bookmark button in the top header of the chat list.",
+                            "Fixed outgoing message timestamp and read checkmark contrast in .senta White Theme."
+                    )
+            ),
+            new Entry(
                     "v1.0.0",
                     "2026-12-05",
                     Arrays.asList(

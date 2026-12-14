@@ -3212,6 +3212,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             proxyMenuSubItem.setTextAndIcon(getString(R.string.MenuProxyTitle), 0, proxyDrawable);
             proxyMenuSubItem.setContentDescription(getString(R.string.ProxySettings));
 
+            ActionBarMenuItem savedMessagesItem = menu.addItem(778, R.drawable.outline_saved_24);
+            savedMessagesItem.setContentDescription(getString(R.string.SavedMessages));
+
             passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
 
@@ -3856,6 +3859,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     } else if (onlySelect || folderId != 0 || communityId != 0) {
                         finishFragment();
                     }
+                } else if (id == 778) {
+                    Bundle args = new Bundle();
+                    args.putLong("user_id", getUserConfig().getClientUserId());
+                    presentFragment(new ChatActivity(args));
                 } else if (id == 1) {
                     if (getParentActivity() == null) {
                         return;
