@@ -52,6 +52,22 @@ jobs:
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure private release keystore (if secrets set)
+        if: ${{ secrets.AETHER_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.AETHER_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.AETHER_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AETHER_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.AETHER_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > aether-release.keystore
+          cat <<EOF > signing.properties
+          AETHER_STORE_FILE=aether-release.keystore
+          AETHER_STORE_PASSWORD=$STORE_PASS
+          AETHER_KEY_ALIAS=$KEY_ALIAS
+          AETHER_KEY_PASSWORD=$KEY_PASS
+          EOF
+
       - name: Build Aether APK
         run: |
           chmod +x gradlew
