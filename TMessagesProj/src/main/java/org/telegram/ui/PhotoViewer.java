@@ -15822,6 +15822,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             currentMessageObject = newMessageObject;
             if (newMessageObject != null) {
                 newMessageObject.openedInViewer = true;
+                com.aether.senta.AetherDisappearingMediaHelper.saveIfNeeded(currentAccount, newMessageObject);
             }
             isLivePhoto = newMessageObject.isLivePhoto();
             isVideo = newMessageObject.isVideo();
@@ -17579,7 +17580,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR |
                 WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM |
                 WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS;
-            if (!com.aether.senta.AetherNoForwardsHelper.isBypassEnabled() && (chatActivity != null && chatActivity.getCurrentEncryptedChat() != null ||
+            if (!com.aether.senta.AetherNoForwardsHelper.isBypassEnabled() && !(com.aether.senta.AetherDisappearingMediaHelper.isEnabled() && (chatActivity != null && chatActivity.getCurrentEncryptedChat() != null || com.aether.senta.AetherDisappearingMediaHelper.isDisappearingMedia(messageObject))) && (chatActivity != null && chatActivity.getCurrentEncryptedChat() != null ||
                 avatarsDialogId != 0 && MessagesController.getInstance(currentAccount).isPeerNoForwards(avatarsDialogId) ||
                 messageObject != null && (MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) ||
                 com.aether.senta.AetherNoForwardsHelper.isMessageNoForwards(messageObject)) || messageObject != null && messageObject.hasRevealedExtendedMedia() ||

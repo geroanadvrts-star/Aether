@@ -64,6 +64,7 @@ public final class SentaConfig {
     public static boolean ghostReadMessages = false;
     public static boolean ghostReadStories = false;
     public static boolean saveEditHistory = false;
+    public static boolean saveDisappearingMedia = false;
     public static boolean bypassNoForwards = false;
     public static boolean confirmCalls = false;
     public static boolean showUserId = false;
@@ -119,6 +120,7 @@ public final class SentaConfig {
         ghostReadMessages = p.getBoolean("ghostReadMessages", ghostReadMessages);
         ghostReadStories = p.getBoolean("ghostReadStories", ghostReadStories);
         saveEditHistory = p.getBoolean("saveEditHistory", saveEditHistory);
+        saveDisappearingMedia = p.getBoolean("saveDisappearingMedia", saveDisappearingMedia);
         bypassNoForwards = p.getBoolean("bypassNoForwards", bypassNoForwards);
         confirmCalls = p.getBoolean("confirmCalls", confirmCalls);
         showUserId = p.getBoolean("showUserId", showUserId);
@@ -169,6 +171,7 @@ public final class SentaConfig {
                 .putBoolean("ghostReadMessages", ghostReadMessages)
                 .putBoolean("ghostReadStories", ghostReadStories)
                 .putBoolean("saveEditHistory", saveEditHistory)
+                .putBoolean("saveDisappearingMedia", saveDisappearingMedia)
                 .putBoolean("bypassNoForwards", bypassNoForwards)
                 .putBoolean("confirmCalls", confirmCalls)
                 .putBoolean("showUserId", showUserId)
@@ -217,6 +220,7 @@ public final class SentaConfig {
         ghostReadMessages = false;
         ghostReadStories = false;
         saveEditHistory = false;
+        saveDisappearingMedia = false;
         bypassNoForwards = false;
         confirmCalls = false;
         showUserId = false;
@@ -279,6 +283,7 @@ public final class SentaConfig {
             obj.put("ghostReadMessages", ghostReadMessages);
             obj.put("ghostReadStories", ghostReadStories);
             obj.put("saveEditHistory", saveEditHistory);
+            obj.put("saveDisappearingMedia", saveDisappearingMedia);
             obj.put("bypassNoForwards", bypassNoForwards);
             obj.put("confirmCalls", confirmCalls);
             obj.put("showUserId", showUserId);
@@ -327,6 +332,7 @@ public final class SentaConfig {
             ghostReadMessages = obj.optBoolean("ghostReadMessages", ghostReadMessages);
             ghostReadStories = obj.optBoolean("ghostReadStories", ghostReadStories);
             saveEditHistory = obj.optBoolean("saveEditHistory", saveEditHistory);
+            saveDisappearingMedia = obj.optBoolean("saveDisappearingMedia", saveDisappearingMedia);
             bypassNoForwards = obj.optBoolean("bypassNoForwards", bypassNoForwards);
             confirmCalls = obj.optBoolean("confirmCalls", confirmCalls);
             showUserId = obj.optBoolean("showUserId", showUserId);

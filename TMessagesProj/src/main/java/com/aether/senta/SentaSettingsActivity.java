@@ -206,6 +206,7 @@ public class SentaSettingsActivity extends BaseFragment {
     private int privacyHeaderRow;
     private int antiDeleteRow;
     private int saveEditHistoryRow;
+    private int saveDisappearingMediaRow;
     private int hideTypingRow;
     private int ghostReadMessagesRow;
     private int ghostReadStoriesRow;
@@ -281,6 +282,7 @@ public class SentaSettingsActivity extends BaseFragment {
         privacyHeaderRow = rowCount++;
         antiDeleteRow = rowCount++;
         saveEditHistoryRow = rowCount++;
+        saveDisappearingMediaRow = rowCount++;
         hideTypingRow = rowCount++;
         ghostReadMessagesRow = rowCount++;
         ghostReadStoriesRow = rowCount++;
@@ -516,6 +518,10 @@ public class SentaSettingsActivity extends BaseFragment {
                 SentaConfig.saveEditHistory = !SentaConfig.saveEditHistory;
                 SentaConfig.save();
                 ((TextCheckCell) view).setChecked(SentaConfig.saveEditHistory);
+            } else if (position == saveDisappearingMediaRow) {
+                SentaConfig.saveDisappearingMedia = !SentaConfig.saveDisappearingMedia;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.saveDisappearingMedia);
             } else if (position == showSecondsRow) {
                 SentaConfig.showSecondsInTime = !SentaConfig.showSecondsInTime;
                 SentaConfig.save();
@@ -686,7 +692,7 @@ public class SentaSettingsActivity extends BaseFragment {
                     || position == uiGlowRow || position == galaxyVortexRow || position == matrixFieldsRow
                     || position == stardustBreathRow || position == shootingStarsRow || position == gyroParallaxRow
                     || position == scrollWarpRow || position == constellationRow || position == audioVisualizerRow
-                    || position == antiDeleteRow || position == saveEditHistoryRow || position == hideTypingRow
+                    || position == antiDeleteRow || position == saveEditHistoryRow || position == saveDisappearingMediaRow || position == hideTypingRow
                     || position == ghostReadMessagesRow || position == ghostReadStoriesRow || position == enableDpiBypassRow
                     || position == bypassNoForwardsRow || position == confirmCallsRow || position == showPeerIdsRow
                     || position == showSecondsRow || position == hideStoriesRow) {
@@ -797,6 +803,7 @@ public class SentaSettingsActivity extends BaseFragment {
                 else if (position == audioVisualizerRow) cell.setTextAndCheck(ru ? "Аудиовизуализатор в чате" : "Audio Visualizer in chats", SentaConfig.audioVisualizer, false);
                 else if (position == antiDeleteRow) cell.setTextAndCheck(ru ? "Просмотр удалённых сообщений" : "Anti-Delete (keep deleted messages)", SentaConfig.keepDeletedMessages, true);
                 else if (position == saveEditHistoryRow) cell.setTextAndCheck(ru ? "История редактирования сообщений" : "Save message edit history", SentaConfig.saveEditHistory, true);
+                else if (position == saveDisappearingMediaRow) cell.setTextAndCheck(ru ? "Сохранять исчезающие фото/видео" : "Save disappearing photos & videos", SentaConfig.saveDisappearingMedia, true);
                 else if (position == hideTypingRow) cell.setTextAndCheck(ru ? "Скрытие статуса «печатает»" : "Hide \"typing...\" status", SentaConfig.hideTypingStatus, true);
                 else if (position == ghostReadMessagesRow) cell.setTextAndCheck(ru ? "Чтение без галочек" : "Ghost read (no read receipts)", SentaConfig.ghostReadMessages, true);
                 else if (position == ghostReadStoriesRow) cell.setTextAndCheck(ru ? "Анонимный просмотр историй" : "Anonymous story viewing", SentaConfig.ghostReadStories, false);
