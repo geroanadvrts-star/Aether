@@ -13,6 +13,7 @@ This file is part of Aether, a Telegram Desktop fork.
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
+#include "history/history_unread_things.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
