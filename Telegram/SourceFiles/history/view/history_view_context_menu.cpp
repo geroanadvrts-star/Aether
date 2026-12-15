@@ -81,6 +81,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_item_rate_transcribe_session.h"
 #include "menu/menu_send.h"
 #include "menu/menu_timecode_action.h"
+#include "senta/senta_helpers.h"
 #include "settings/sections/settings_premium.h"
 #include "spellcheck/spellcheck_types.h"
 #include "tgw/tgw_log_box.h"
@@ -1935,6 +1936,7 @@ void FillContextMenuItems(
 			}
 		}
 		Tgw::AddLogAction(result, view, list->controller()->uiShow());
+		Senta::AddEditHistoryAction(result, item, list->controller()->uiShow());
 	}
 
 	AddCopyLinkAction(result, link);

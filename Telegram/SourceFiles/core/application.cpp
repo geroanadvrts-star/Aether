@@ -88,6 +88,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_folder_archive.h"
 #include "storage/localstorage.h"
 #include "payments/payments_checkout_process.h"
+#include "senta/senta_dpi_proxy.h"
 #include "tgw/tgw_runtime.h"
 #include "export/export_manager.h"
 #include "wallet/wallet_panel.h"
@@ -288,6 +289,7 @@ Application::~Application() {
 	closeAdditionalWindows();
 
 	_private->proxyRotation = nullptr;
+	Senta::DpiProxyManager::Instance().shutdown();
 	_domain->finish();
 	MTP::WebProxy::Transport::Shutdown();
 
@@ -573,6 +575,7 @@ void Application::startSettingsAndBackground() {
 	checkSystemDarkMode();
 	Ui::SetScreenReaderModeDisabled(
 		settings().readPref<bool>(kScreenReaderModeDisabledKey));
+	Senta::DpiProxyManager::Instance().startIfEnabled();
 }
 
 void Application::checkSystemDarkMode() {

@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
 #include "menu/menu_checked_action.h"
+#include "senta/senta_helpers.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -979,6 +980,11 @@ void SetupUnreadMentionsMenu(
 		const auto peer = thread->peer();
 		const auto topic = thread->asTopic();
 		const auto rootId = topic ? topic->rootId() : 0;
+		if (Senta::ShouldBlockRead(peer->id)) {
+			done();
+			peer->owner().history(peer)->clearUnreadMentionsFor(rootId);
+			return;
+		}
 		using Flag = MTPmessages_ReadMentions::Flag;
 		peer->session().api().request(MTPmessages_ReadMentions(
 			MTP_flags(rootId ? Flag::f_top_msg_id : Flag()),
@@ -1021,6 +1027,13 @@ void SetupUnreadReactionsMenu(
 		const auto sublist = thread->asSublist();
 		const auto peer = thread->peer();
 		const auto rootId = topic ? topic->rootId() : 0;
+		if (Senta::ShouldBlockRead(peer->id)) {
+			done();
+			peer->owner().history(peer)->clearUnreadReactionsFor(
+				rootId,
+				sublist);
+			return;
+		}
 		using Flag = MTPmessages_ReadReactions::Flag;
 		peer->session().api().request(MTPmessages_ReadReactions(
 			MTP_flags((rootId ? Flag::f_top_msg_id : Flag(0))

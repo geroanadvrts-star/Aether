@@ -49,6 +49,14 @@ constexpr auto kKeyShowSeconds = std::string_view("senta_show_seconds");
 constexpr auto kKeyShowPeerIds = std::string_view("senta_show_peer_ids");
 constexpr auto kKeyHideTyping = std::string_view("senta_hide_typing");
 constexpr auto kKeyHideStories = std::string_view("senta_hide_stories");
+constexpr auto kKeyGhostReadMessages = std::string_view("senta_ghost_read_messages");
+constexpr auto kKeyGhostReadStories = std::string_view("senta_ghost_read_stories");
+constexpr auto kKeySaveEditHistory = std::string_view("senta_save_edit_history");
+constexpr auto kKeyBypassNoForwards = std::string_view("senta_bypass_no_forwards");
+constexpr auto kKeyConfirmCalls = std::string_view("senta_confirm_calls");
+constexpr auto kKeyEnableDpiBypass = std::string_view("senta_enable_dpi_bypass");
+constexpr auto kKeyDpiBypassPreset = std::string_view("senta_dpi_bypass_preset");
+constexpr auto kKeyDpiBypassCustomArgs = std::string_view("senta_dpi_bypass_custom_args");
 constexpr auto kKeyGlowColor = std::string_view("senta_glow_color");
 constexpr auto kKeySpecColor = std::string_view("senta_spec_color");
 constexpr auto kKeyCursorColor = std::string_view("senta_cursor_color");
@@ -120,6 +128,10 @@ Settings ClampSettings(Settings s) {
 	if (s.logoText.trimmed().isEmpty()) {
 		s.logoText = u".senta"_q;
 	}
+	s.dpiBypassPreset = std::clamp(s.dpiBypassPreset, 0, 4);
+	if (s.dpiBypassCustomArgs.trimmed().isEmpty()) {
+		s.dpiBypassCustomArgs = QString::fromLatin1(kDefaultDpiBypassArgs);
+	}
 	return s;
 }
 
@@ -162,6 +174,16 @@ void EnsureLoaded(State &state) {
 	s.showPeerIds = prefs.readPref<bool>(kKeyShowPeerIds, s.showPeerIds);
 	s.hideTypingStatus = prefs.readPref<bool>(kKeyHideTyping, s.hideTypingStatus);
 	s.hideStories = prefs.readPref<bool>(kKeyHideStories, s.hideStories);
+	s.ghostReadMessages = prefs.readPref<bool>(kKeyGhostReadMessages, s.ghostReadMessages);
+	s.ghostReadStories = prefs.readPref<bool>(kKeyGhostReadStories, s.ghostReadStories);
+	s.saveEditHistory = prefs.readPref<bool>(kKeySaveEditHistory, s.saveEditHistory);
+	s.bypassNoForwards = prefs.readPref<bool>(kKeyBypassNoForwards, s.bypassNoForwards);
+	s.confirmCalls = prefs.readPref<bool>(kKeyConfirmCalls, s.confirmCalls);
+	s.enableDpiBypass = prefs.readPref<bool>(kKeyEnableDpiBypass, s.enableDpiBypass);
+	s.dpiBypassPreset = prefs.readPref<int>(kKeyDpiBypassPreset, s.dpiBypassPreset);
+	if (const auto rawArgs = prefs.readPref<QByteArray>(kKeyDpiBypassCustomArgs); !rawArgs.isEmpty()) {
+		s.dpiBypassCustomArgs = QString::fromUtf8(rawArgs);
+	}
 	const auto readStr = [&](std::string_view key) {
 		const auto raw = prefs.readPref<QByteArray>(key);
 		return raw.isEmpty() ? QString() : QString::fromUtf8(raw);
@@ -220,6 +242,14 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<bool>(kKeyShowPeerIds, clean.showPeerIds);
 		prefs.writePref<bool>(kKeyHideTyping, clean.hideTypingStatus);
 		prefs.writePref<bool>(kKeyHideStories, clean.hideStories);
+		prefs.writePref<bool>(kKeyGhostReadMessages, clean.ghostReadMessages);
+		prefs.writePref<bool>(kKeyGhostReadStories, clean.ghostReadStories);
+		prefs.writePref<bool>(kKeySaveEditHistory, clean.saveEditHistory);
+		prefs.writePref<bool>(kKeyBypassNoForwards, clean.bypassNoForwards);
+		prefs.writePref<bool>(kKeyConfirmCalls, clean.confirmCalls);
+		prefs.writePref<bool>(kKeyEnableDpiBypass, clean.enableDpiBypass);
+		prefs.writePref<int>(kKeyDpiBypassPreset, clean.dpiBypassPreset);
+		prefs.writePref<QByteArray>(kKeyDpiBypassCustomArgs, clean.dpiBypassCustomArgs.toUtf8());
 		prefs.writePref<QByteArray>(kKeyGlowColor, clean.glowColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeySpecColor, clean.specColor.toUtf8());
 		prefs.writePref<QByteArray>(kKeyCursorColor, clean.cursorFieldColor.toUtf8());
@@ -268,6 +298,14 @@ QByteArray ExportSettingsJson() {
 	obj[u"showPeerIds"_q] = s.showPeerIds;
 	obj[u"hideTypingStatus"_q] = s.hideTypingStatus;
 	obj[u"hideStories"_q] = s.hideStories;
+	obj[u"ghostReadMessages"_q] = s.ghostReadMessages;
+	obj[u"ghostReadStories"_q] = s.ghostReadStories;
+	obj[u"saveEditHistory"_q] = s.saveEditHistory;
+	obj[u"bypassNoForwards"_q] = s.bypassNoForwards;
+	obj[u"confirmCalls"_q] = s.confirmCalls;
+	obj[u"enableDpiBypass"_q] = s.enableDpiBypass;
+	obj[u"dpiBypassPreset"_q] = s.dpiBypassPreset;
+	obj[u"dpiBypassCustomArgs"_q] = s.dpiBypassCustomArgs;
 	obj[u"glowColor"_q] = s.glowColor;
 	obj[u"specColor"_q] = s.specColor;
 	obj[u"cursorFieldColor"_q] = s.cursorFieldColor;
@@ -327,6 +365,14 @@ bool ImportSettingsJson(const QByteArray &data) {
 	readBool(u"showPeerIds"_q, s.showPeerIds);
 	readBool(u"hideTypingStatus"_q, s.hideTypingStatus);
 	readBool(u"hideStories"_q, s.hideStories);
+	readBool(u"ghostReadMessages"_q, s.ghostReadMessages);
+	readBool(u"ghostReadStories"_q, s.ghostReadStories);
+	readBool(u"saveEditHistory"_q, s.saveEditHistory);
+	readBool(u"bypassNoForwards"_q, s.bypassNoForwards);
+	readBool(u"confirmCalls"_q, s.confirmCalls);
+	readBool(u"enableDpiBypass"_q, s.enableDpiBypass);
+	readInt(u"dpiBypassPreset"_q, s.dpiBypassPreset);
+	readStr(u"dpiBypassCustomArgs"_q, s.dpiBypassCustomArgs);
 	readStr(u"glowColor"_q, s.glowColor);
 	readStr(u"specColor"_q, s.specColor);
 	readStr(u"cursorFieldColor"_q, s.cursorFieldColor);

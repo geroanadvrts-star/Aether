@@ -2,6 +2,24 @@
 
 История обновлений настольного клиента **Aether** (форк Telegram Desktop с визуальным движком `.senta`).
 
+## v1.1.0 — 2026-12-15
+
+### Русский
+- **Встроенный обход DPI (без VPN)** на базе ByeDPI (`ciadpi`): 5 стратегий (Базовый, Мобильные операторы, Проводной интернет, Агрессивный, Свой пресет с кастомными флагами), автоподбор порта от `127.0.0.1:10808`, автоподключение в настройках прокси и автозапуск при старте клиента.
+- **Режим призрака**: чтение без галочек (`ghostReadMessages`) с ручным пунктом «Отметить прочитанным» в меню чата, а также анонимный просмотр историй (`ghostReadStories`).
+- **История редактирования сообщений** (`saveEditHistory`): сохранение предыдущих версий текста и времени редактирования с диалогом «История изменений» в контекстном меню сообщения.
+- **Снятие запрета на копирование и пересылку** (`bypassNoForwards`): клиентский обход ограничений `noforwards` для чатов, каналов и историй.
+- **Подтверждение перед звонком** (`confirmCalls`): диалог подтверждения перед началом аудио-, видео- или группового звонка.
+- Обновлённый экран настроек `.senta` с группировкой по разделам «Приватность (Призрак)», «Обход блокировок (Без VPN)» и «Чаты и интерфейс».
+
+### English
+- **Built-in DPI Bypass (No VPN)** powered by ByeDPI (`ciadpi`): 5 presets (Basic, Mobile carriers, Wired ISP, Aggressive, Custom preset with custom flags), automatic free-port selection from `127.0.0.1:10808`, automatic SOCKS5 registration, and autostart on launch.
+- **Ghost Mode**: read messages without sending read receipts (`ghostReadMessages`) with a manual "Mark as read" action in the chat menu, plus anonymous story viewing (`ghostReadStories`).
+- **Message Edit History** (`saveEditHistory`): records previous message versions and edit timestamps, accessible via "Edit History" in the message context menu.
+- **Bypass NoForwards** (`bypassNoForwards`): client-side bypass for copying, forwarding, and saving media in protected chats, channels, and stories.
+- **Confirm Calls** (`confirmCalls`): confirmation dialog before starting outgoing voice, video, or group calls.
+- Reorganized `.senta` settings into **Privacy (Ghost)**, **DPI Bypass (No VPN)**, and **Chats & Interface** sections.
+
 ## v1.0.2 — 2026-12-05
 
 ### Русский

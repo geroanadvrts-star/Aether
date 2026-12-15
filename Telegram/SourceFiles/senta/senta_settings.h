@@ -25,6 +25,8 @@ enum class CursorEffect {
 	MagneticMatrix = 6,
 };
 
+inline constexpr auto kDefaultDpiBypassArgs = "--split 1 --disorder 1 --tlsrec 1+s";
+
 struct Settings {
 	bool enabled = true;
 	int particleCount = 65;       // 10..250
@@ -54,6 +56,14 @@ struct Settings {
 	bool showPeerIds = true;
 	bool hideTypingStatus = false;
 	bool hideStories = false;
+	bool ghostReadMessages = false;
+	bool ghostReadStories = false;
+	bool saveEditHistory = false;
+	bool bypassNoForwards = false;
+	bool confirmCalls = false;
+	bool enableDpiBypass = false;
+	int dpiBypassPreset = 0;
+	QString dpiBypassCustomArgs = QString::fromLatin1(kDefaultDpiBypassArgs);
 	QString glowColor;            // #RRGGBB or empty = auto
 	QString specColor;            // #RRGGBB or empty = auto (particles & specular sheen)
 	QString cursorFieldColor;     // #RRGGBB or empty = auto

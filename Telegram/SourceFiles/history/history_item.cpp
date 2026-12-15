@@ -74,6 +74,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "payments/payments_checkout_process.h" // CheckoutProcess::Start.
 #include "payments/payments_non_panel_process.h" // ProcessNonPanelPaymentFormFactory.
 #include "platform/platform_notifications_manager.h"
+#include "senta/senta_helpers.h"
+#include "senta/senta_settings.h"
 #include "settings/settings_credits_graphics.h" // ShowRefundInfoBox.
 #include "spellcheck/spellcheck_highlight_syntax.h"
 #include "storage/file_upload.h"
@@ -2482,6 +2484,8 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 		_flags &= ~MessageFlag::InvertMedia;
 	}
 
+	const auto prevEdited = Get<HistoryMessageEdited>();
+	const auto prevEditDate = prevEdited ? prevEdited->date : date();
 	if (edition.editDate != -1) {
 		//_flags |= MTPDmessage::Flag::f_edit_date;
 		if (!Has<HistoryMessageEdited>()) {
@@ -2558,6 +2562,12 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 		setServiceText(std::move(serviceText));
 		addToSharedMediaIndex();
 	} else {
+		Senta::RecordMessageEdit(
+			fullId(),
+			originalText().text,
+			updatedText.text,
+			prevEditDate,
+			edition.editDate);
 		setText(std::move(updatedText));
 		addToSharedMediaIndex();
 	}
@@ -3526,6 +3536,9 @@ bool HistoryItem::canStopPoll() const {
 }
 
 bool HistoryItem::forbidsForward() const {
+	if (Senta::CurrentSettings().bypassNoForwards) {
+		return false;
+	}
 	return (_flags & MessageFlag::NoForwards);
 }
 

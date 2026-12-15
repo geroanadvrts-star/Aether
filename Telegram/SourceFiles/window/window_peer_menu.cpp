@@ -102,6 +102,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
 #include "mtproto/mtproto_config.h"
+#include "senta/senta_helpers.h"
+#include "senta/senta_settings.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
@@ -1977,6 +1979,19 @@ void Filler::fillContextMenuActions() {
 
 void Filler::fillHistoryActions() {
 	addToggleMuteSubmenu(true);
+	if (Senta::CurrentSettings().ghostReadMessages
+		&& _peer
+		&& !_peer->isSelf()) {
+		if (const auto history = _request.key.history()) {
+			const auto show = _controller->uiShow();
+			_addAction(
+				Senta::IsRussianLanguage()
+					? u"Отметить прочитанным"_q
+					: u"Mark as read"_q,
+				[=] { Senta::ForceMarkHistoryRead(history, show); },
+				&st::menuIconMarkRead);
+		}
+	}
 	addCreateTopic();
 	addInfo();
 	addViewAsTopics();

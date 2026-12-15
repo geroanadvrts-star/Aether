@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "media/streaming/media_streaming_reader.h"
+#include "senta/senta_settings.h"
 #include "storage/download_manager_mtproto.h"
 #include "storage/file_download.h" // kMaxFileInMemory
 #include "ui/text/text_utilities.h"
@@ -490,6 +491,9 @@ auto Story::privacyDisallowed() const
 }
 
 bool Story::forbidsForward() const {
+	if (Senta::CurrentSettings().bypassNoForwards) {
+		return false;
+	}
 	return _noForwards;
 }
 

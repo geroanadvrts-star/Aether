@@ -36,6 +36,7 @@ include(cmake/lib_tgcalls.cmake)
 include(cmake/lib_prisma.cmake)
 include(cmake/lib_fido2.cmake)
 include(cmake/lib_zxcvbn.cmake)
+include(cmake/aether_byedpi.cmake)
 include(cmake/lib_widget_renderer.cmake)
 include(cmake/lib_widget_sandbox.cmake)
 include(cmake/td_export.cmake)
@@ -124,6 +125,7 @@ PRIVATE
     desktop-app::external_openal
     desktop-app::external_wallet_engine
     desktop-app::external_xxhash
+    aether::byedpi
 )
 
 if (NOT DESKTOP_APP_DISABLE_SWIFT6)
@@ -2013,6 +2015,10 @@ PRIVATE
     profile/profile_cover_drop_area.h
     senta/senta_audio_analyzer.cpp
     senta/senta_audio_analyzer.h
+    senta/senta_dpi_proxy.cpp
+    senta/senta_dpi_proxy.h
+    senta/senta_helpers.cpp
+    senta/senta_helpers.h
     senta/senta_scene.cpp
     senta/senta_scene.h
     senta/senta_settings.cpp

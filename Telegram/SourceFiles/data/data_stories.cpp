@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "senta/senta_helpers.h"
 #include "storage/storage_account.h"
 #include "ui/layers/show.h"
 #include "ui/text/text_utilities.h"
@@ -1440,6 +1441,10 @@ void Stories::toggleHidden(
 void Stories::sendMarkAsReadRequest(
 		not_null<PeerData*> peer,
 		StoryId tillId) {
+	if (Senta::ShouldBlockStoryRead()) {
+		checkQuitPreventFinished();
+		return;
+	}
 	const auto peerId = peer->id;
 	_markReadRequests.emplace(peerId);
 	const auto finish = [=] {
@@ -1485,6 +1490,11 @@ void Stories::sendMarkAsReadRequests() {
 
 void Stories::sendIncrementViewsRequests() {
 	if (_incrementViewsPending.empty()) {
+		return;
+	}
+	if (Senta::ShouldBlockStoryRead()) {
+		_incrementViewsPending.clear();
+		checkQuitPreventFinished();
 		return;
 	}
 	struct Prepared {

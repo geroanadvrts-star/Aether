@@ -6,6 +6,7 @@ This file is part of Aether, a Telegram Desktop fork.
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "senta/senta_changelog.h"
+#include "senta/senta_dpi_proxy.h"
 #include "senta/senta_settings.h"
 #include "settings/settings_common.h"
 #include "base/event_filter.h"
@@ -18,6 +19,7 @@ This file is part of Aether, a Telegram Desktop fork.
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
@@ -701,26 +703,184 @@ void BuildSettingsBox(
 		}
 	});
 
+	const auto ru = IsRussianUiLanguage();
+
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddDivider(container);
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Extras & QoL"_q));
+	Ui::AddSubsectionTitle(container, rpl::single(ru
+		? QString::fromUtf8("Приватность (Призрак)")
+		: u"Privacy (Ghost)"_q));
 
-	addToggle(u"Keep deleted messages (Anti-Delete)"_q, state->keepDeletedMessages, [=](bool v) {
-		state->keepDeletedMessages = v;
+	addToggle(
+		ru ? QString::fromUtf8("Просмотр удалённых сообщений") : u"Keep deleted messages (Anti-Delete)"_q,
+		state->keepDeletedMessages,
+		[=](bool v) { state->keepDeletedMessages = v; });
+	addToggle(
+		ru ? QString::fromUtf8("История редактирования сообщений") : u"Save message edit history"_q,
+		state->saveEditHistory,
+		[=](bool v) { state->saveEditHistory = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Скрытие статуса «печатает»") : u"Hide \"typing...\" status"_q,
+		state->hideTypingStatus,
+		[=](bool v) { state->hideTypingStatus = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Чтение без галочек") : u"Ghost read messages"_q,
+		state->ghostReadMessages,
+		[=](bool v) { state->ghostReadMessages = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Анонимный просмотр историй") : u"Anonymous story viewing"_q,
+		state->ghostReadStories,
+		[=](bool v) { state->ghostReadStories = v; });
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(ru
+		? QString::fromUtf8("Обход блокировок (Без VPN)")
+		: u"DPI Bypass (No VPN)"_q));
+
+	addToggle(
+		ru ? QString::fromUtf8("Встроенный обход DPI") : u"Built-in DPI bypass"_q,
+		state->enableDpiBypass,
+		[=](bool v) {
+			state->enableDpiBypass = v;
+			SaveSettings(*state);
+			if (v) {
+				DpiProxyManager::Instance().start();
+			} else {
+				DpiProxyManager::Instance().stop();
+			}
+		});
+
+	const auto formatPresetLabel = [=](int preset) {
+		const auto prefix = ru
+			? QString::fromUtf8("Стратегия обхода: ")
+			: u"Bypass strategy: "_q;
+		return prefix + DpiProxyManager::PresetTitle(preset, ru) + u"  ▾"_q;
+	};
+	const auto presetLabel = box->lifetime().make_state<rpl::variable<QString>>(
+		formatPresetLabel(state->dpiBypassPreset));
+	const auto presetMenu = box->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+	const auto presetButton = ::Settings::AddButtonWithIcon(
+		container,
+		presetLabel->value(),
+		st::settingsButtonNoIcon);
+
+	const auto formatCustomArgsLabel = [=](const QString &args) {
+		const auto prefix = ru
+			? QString::fromUtf8("Свои параметры ciadpi: ")
+			: u"Custom ciadpi args: "_q;
+		const auto effective = args.trimmed().isEmpty()
+			? QString::fromLatin1(kDefaultDpiBypassArgs)
+			: args.trimmed();
+		const auto shown = (effective.size() > 36)
+			? (effective.left(33) + u"..."_q)
+			: effective;
+		return prefix + shown;
+	};
+	const auto customArgsLabel = box->lifetime().make_state<rpl::variable<QString>>(
+		formatCustomArgsLabel(state->dpiBypassCustomArgs));
+	const auto customArgsWrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto customArgsButton = ::Settings::AddButtonWithIcon(
+		customArgsWrap->entity(),
+		customArgsLabel->value(),
+		st::settingsButtonNoIcon);
+	customArgsWrap->toggle(
+		state->dpiBypassPreset == 4,
+		anim::type::instant);
+
+	presetButton->setClickedCallback([=] {
+		*presetMenu = base::make_unique_q<Ui::PopupMenu>(
+			box.get(),
+			st::popupMenuWithIcons);
+		const auto titles = DpiProxyManager::PresetTitles(ru);
+		for (auto i = 0; i < int(titles.size()); ++i) {
+			const auto title = (i == state->dpiBypassPreset)
+				? (u"✓ "_q + titles[i])
+				: titles[i];
+			(*presetMenu)->addAction(title, [=] {
+				state->dpiBypassPreset = i;
+				*presetLabel = formatPresetLabel(i);
+				customArgsWrap->toggle(i == 4, anim::type::normal);
+				save();
+				if (state->enableDpiBypass) {
+					DpiProxyManager::Instance().restart();
+				}
+			});
+		}
+		(*presetMenu)->popup(QCursor::pos());
 	});
-	addToggle(u"Show seconds in message time (HH:MM:SS)"_q, state->showSecondsInTime, [=](bool v) {
-		state->showSecondsInTime = v;
+
+	customArgsButton->setClickedCallback([=] {
+		box->uiShow()->showBox(Box([=](not_null<Ui::GenericBox*> argsBox) {
+			argsBox->setTitle(rpl::single(ru
+				? QString::fromUtf8("Свои параметры ciadpi")
+				: u"Custom ciadpi arguments"_q));
+			const auto field = argsBox->addRow(object_ptr<Ui::InputField>(
+				argsBox,
+				st::defaultInputField,
+				Ui::InputField::Mode::NoNewlines,
+				rpl::single(QString::fromLatin1(kDefaultDpiBypassArgs)),
+				state->dpiBypassCustomArgs));
+			const auto apply = [=] {
+				const auto trimmed = field->getLastText().trimmed();
+				state->dpiBypassCustomArgs = trimmed.isEmpty()
+					? QString::fromLatin1(kDefaultDpiBypassArgs)
+					: trimmed;
+				*customArgsLabel = formatCustomArgsLabel(state->dpiBypassCustomArgs);
+				save();
+				if (state->enableDpiBypass && state->dpiBypassPreset == 4) {
+					DpiProxyManager::Instance().restart();
+				}
+				argsBox->closeBox();
+			};
+			field->submits(
+			) | rpl::on_next([=] { apply(); }, argsBox->lifetime());
+			argsBox->addButton(
+				rpl::single(ru ? QString::fromUtf8("Сохранить") : u"Save"_q),
+				apply);
+			argsBox->addButton(
+				rpl::single(ru ? QString::fromUtf8("Отмена") : u"Cancel"_q),
+				[=] { argsBox->closeBox(); });
+			argsBox->addLeftButton(
+				rpl::single(ru ? QString::fromUtf8("По умолчанию") : u"Default"_q),
+				[=] {
+					field->setText(QString::fromLatin1(kDefaultDpiBypassArgs));
+				});
+		}));
 	});
-	addToggle(u"Show User / Chat ID & DC in profile"_q, state->showPeerIds, [=](bool v) {
-		state->showPeerIds = v;
-	});
-	addToggle(u"Hide \"typing...\" status"_q, state->hideTypingStatus, [=](bool v) {
-		state->hideTypingStatus = v;
-	});
-	addToggle(u"Hide Stories bar in chat list"_q, state->hideStories, [=](bool v) {
-		state->hideStories = v;
-	});
+
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddDivider(container);
+	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+	Ui::AddSubsectionTitle(container, rpl::single(ru
+		? QString::fromUtf8("Чаты и интерфейс")
+		: u"Chats & Interface"_q));
+
+	addToggle(
+		ru ? QString::fromUtf8("Снятие запрета на копирование и пересылку") : u"Bypass copy & forward restrictions"_q,
+		state->bypassNoForwards,
+		[=](bool v) { state->bypassNoForwards = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Подтверждение перед звонком") : u"Confirm before calling"_q,
+		state->confirmCalls,
+		[=](bool v) { state->confirmCalls = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Показывать ID и DC в профиле") : u"Show User / Chat ID & DC in profile"_q,
+		state->showPeerIds,
+		[=](bool v) { state->showPeerIds = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Показывать секунды во времени (ЧЧ:ММ:СС)") : u"Show seconds in message time (HH:MM:SS)"_q,
+		state->showSecondsInTime,
+		[=](bool v) { state->showSecondsInTime = v; });
+	addToggle(
+		ru ? QString::fromUtf8("Скрыть панель историй в списке чатов") : u"Hide Stories bar in chat list"_q,
+		state->hideStories,
+		[=](bool v) { state->hideStories = v; });
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
 	Ui::AddDivider(container);
@@ -761,6 +921,7 @@ void BuildSettingsBox(
 		}
 		QFile f(path);
 		if (f.open(QIODevice::ReadOnly) && ImportSettingsJson(f.readAll())) {
+			DpiProxyManager::Instance().restart();
 			box->uiShow()->showToast(u"Preset imported!"_q);
 			box->closeBox();
 		} else {
@@ -772,6 +933,7 @@ void BuildSettingsBox(
 
 	box->addLeftButton(rpl::single(u"Reset"_q), [=] {
 		SaveSettings(Settings{});
+		DpiProxyManager::Instance().stop();
 		box->closeBox();
 	});
 	box->addButton(tr::lng_close(), [=] {

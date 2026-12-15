@@ -40,6 +40,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_config.h"
 #include "mtproto/mtproto_dh_utils.h"
 #include "platform/platform_specific.h"
+#include "senta/senta_helpers.h"
+#include "senta/senta_settings.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/toast/toast.h"
 
@@ -216,6 +218,14 @@ void Instance::startOutgoingCall(
 			user->name())));
 		return;
 	}
+	if (!args.isConfirmed && Senta::CurrentSettings().confirmCalls) {
+		Senta::ConfirmOutgoingCall(user, args.video, crl::guard(this, [=] {
+			auto confirmed = args;
+			confirmed.isConfirmed = true;
+			startOutgoingCall(user, confirmed);
+		}));
+		return;
+	}
 	requestPermissionsOrFail(crl::guard(this, [=] {
 		if (activateCurrentCall()
 			|| (!args.isConfirmed && activateUnconfirmedCall(user))) {
@@ -229,6 +239,9 @@ void Instance::startOrJoinGroupCall(
 		std::shared_ptr<Ui::Show> show,
 		not_null<PeerData*> peer,
 		StartGroupCallArgs args) {
+	if (Senta::CurrentSettings().confirmCalls) {
+		args.confirm = StartGroupCallArgs::JoinConfirm::Always;
+	}
 	confirmLeaveCurrent(show, peer, args, [=](StartGroupCallArgs args) {
 		using JoinConfirm = Calls::StartGroupCallArgs::JoinConfirm;
 		const auto context = (args.confirm == JoinConfirm::Always)

@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "main/session/send_as_peers.h"
 #include "main/main_session.h"
+#include "senta/senta_settings.h"
 #include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
 #include "ui/unread_badge.h"
@@ -774,6 +775,9 @@ bool ChannelData::canAddAdmins() const {
 }
 
 bool ChannelData::allowsForwarding() const {
+	if (Senta::CurrentSettings().bypassNoForwards) {
+		return true;
+	}
 	return !(flags() & Flag::NoForwards);
 }
 

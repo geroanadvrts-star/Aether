@@ -20,6 +20,26 @@ struct ChangelogEntry {
 inline const std::vector<ChangelogEntry> &ChangelogEntries() {
 	static const std::vector<ChangelogEntry> kEntries = {
 		{
+			QString::fromUtf8("v1.1.0"),
+			QString::fromUtf8("2026-12-15"),
+			{
+				QString::fromUtf8("Встроенный локальный обход DPI (без VPN) на базе ByeDPI (ciadpi) с 5 стратегиями (Базовый, Мобильные операторы, Проводной интернет, Агрессивный, Свой пресет), автоподбором свободного порта и автоподключением."),
+				QString::fromUtf8("Режим призрака: чтение без галочек (с пунктом «Отметить прочитанным» в меню чата) и анонимный просмотр историй."),
+				QString::fromUtf8("История редактирования сообщений: локальное сохранение всех предыдущих версий текста и времени изменений с просмотром из контекстного меню («История изменений»)."),
+				QString::fromUtf8("Снятие запрета на копирование, пересылку и сохранение медиа (bypass noforwards) для защищённых чатов, каналов и историй."),
+				QString::fromUtf8("Подтверждение перед исходящим аудио-, видео- или групповым звонком."),
+				QString::fromUtf8("Обновлённое меню настроек .senta с логическими разделами: «Приватность (Призрак)», «Обход блокировок (Без VPN)» и «Чаты и интерфейс»."),
+			},
+			{
+				QString::fromUtf8("Built-in local DPI bypass (no VPN) powered by ByeDPI (ciadpi) with 5 strategy presets (Basic, Mobile carriers, Wired ISP, Aggressive, Custom preset), automatic free-port selection, and automatic SOCKS5 registration."),
+				QString::fromUtf8("Ghost Mode: read messages without sending read receipts (with manual 'Mark as read' action in the chat menu) and anonymous story viewing."),
+				QString::fromUtf8("Message edit history: locally stores previous text versions and timestamps with an 'Edit History' dialog in the message context menu."),
+				QString::fromUtf8("Bypass noforwards restrictions for copying, forwarding, and saving media from protected chats, channels, and stories."),
+				QString::fromUtf8("Confirmation prompt before starting outgoing voice, video, or group calls."),
+				QString::fromUtf8("Reorganized .senta settings into Privacy (Ghost), DPI Bypass (No VPN), and Chats & Interface sections."),
+			},
+		},
+		{
 			QString::fromUtf8("v1.0.2"),
 			QString::fromUtf8("2026-12-05"),
 			{
