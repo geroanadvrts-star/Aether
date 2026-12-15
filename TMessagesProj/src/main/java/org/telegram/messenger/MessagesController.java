@@ -4573,6 +4573,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isChatNoForwards(TLRPC.Chat chat) {
+        if (com.aether.senta.AetherNoForwardsHelper.isBypassEnabled()) return false;
         if (chat == null) {
             return false;
         }
@@ -4598,6 +4599,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isUserNoForwards(TLRPC.UserFull userFull) {
+        if (com.aether.senta.AetherNoForwardsHelper.isBypassEnabled()) return false;
         if (userFull == null) {
             return false;
         }
@@ -12666,6 +12668,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
+        if (com.aether.senta.AetherGhostHelper.shouldBlockRead(currentAccount, task.dialogId)) return;
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
             TLRPC.TL_messages_readDiscussion req = new TLRPC.TL_messages_readDiscussion();
             req.msg_id = (int) task.replyId;
@@ -12772,6 +12775,7 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         getMessagesStorage().resetMentionsCount(dialogId, topicId, 0);
+        if (com.aether.senta.AetherGhostHelper.shouldBlockRead(currentAccount, dialogId)) return;
         TLRPC.TL_messages_readMentions req = new TLRPC.TL_messages_readMentions();
         req.peer = getInputPeer(dialogId);
         if (topicId != 0) {
@@ -19800,21 +19804,23 @@ public class MessagesController extends BaseController implements NotificationCe
             topicsController.markAllReactionsAsRead(-dialogId, topicId);
         }
         getMessagesStorage().updateUnreadReactionsCount(dialogId, topicId, 0);
-        TLRPC.TL_messages_readReactions req = new TLRPC.TL_messages_readReactions();
-        req.peer = getInputPeer(dialogId);
+        if (!com.aether.senta.AetherGhostHelper.shouldBlockRead(currentAccount, dialogId)) {
+            TLRPC.TL_messages_readReactions req = new TLRPC.TL_messages_readReactions();
+            req.peer = getInputPeer(dialogId);
 
-        if (topicId != 0) {
-            if (isMonoForum(dialogId)) {
-                req.saved_peer_id = getInputPeer(topicId);
-                req.flags |= 2;
-            } else {
-                req.top_msg_id = (int) topicId;
-                req.flags |= 1;
+            if (topicId != 0) {
+                if (isMonoForum(dialogId)) {
+                    req.saved_peer_id = getInputPeer(topicId);
+                    req.flags |= 2;
+                } else {
+                    req.top_msg_id = (int) topicId;
+                    req.flags |= 1;
+                }
             }
-        }
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+            getConnectionsManager().sendRequest(req, (response, error) -> {
 
-        });
+            });
+        }
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_REACTIONS_READ);
     }
 

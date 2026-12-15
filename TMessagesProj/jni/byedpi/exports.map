@@ -1,0 +1,6 @@
+{
+  global:
+    Java_com_aether_senta_LocalDpiProxyManager_*;
+  local:
+    *;
+};

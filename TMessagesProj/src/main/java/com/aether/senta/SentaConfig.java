@@ -22,6 +22,7 @@ public final class SentaConfig {
     public static final int THEME_BLACK = 0;
     public static final int THEME_GRAY = 1;
     public static final int THEME_WHITE = 2;
+    public static final String DEFAULT_DPI_BYPASS_ARGS = "--split 1 --disorder 1 --tlsrec 1+s";
 
     public static boolean enabled = true;
     public static boolean showParticlesInChat = true;
@@ -56,9 +57,21 @@ public final class SentaConfig {
     // QoL mechanics
     public static boolean keepDeletedMessages = true;
     public static boolean showSecondsInTime = false;
-    public static boolean showPeerIds = true;
     public static boolean hideTypingStatus = false;
     public static boolean hideStories = false;
+
+    // Privacy & QoL (next update)
+    public static boolean ghostReadMessages = false;
+    public static boolean ghostReadStories = false;
+    public static boolean saveEditHistory = false;
+    public static boolean bypassNoForwards = false;
+    public static boolean confirmCalls = false;
+    public static boolean showUserId = false;
+
+    // Built-in local DPI bypass (ciadpi, no VPN)
+    public static boolean enableDpiBypass = false;
+    public static int dpiBypassPreset = 0;
+    public static String dpiBypassCustomArgs = DEFAULT_DPI_BYPASS_ARGS;
 
     private static boolean loaded = false;
     private static final Set<String> deletedMessageKeys = Collections.synchronizedSet(new HashSet<>());
@@ -101,9 +114,18 @@ public final class SentaConfig {
         customBadgeColor = p.getString("customBadgeColor", "");
         keepDeletedMessages = p.getBoolean("keepDeletedMessages", keepDeletedMessages);
         showSecondsInTime = p.getBoolean("showSecondsInTime", showSecondsInTime);
-        showPeerIds = p.getBoolean("showPeerIds", showPeerIds);
         hideTypingStatus = p.getBoolean("hideTypingStatus", hideTypingStatus);
         hideStories = p.getBoolean("hideStories", hideStories);
+        ghostReadMessages = p.getBoolean("ghostReadMessages", ghostReadMessages);
+        ghostReadStories = p.getBoolean("ghostReadStories", ghostReadStories);
+        saveEditHistory = p.getBoolean("saveEditHistory", saveEditHistory);
+        bypassNoForwards = p.getBoolean("bypassNoForwards", bypassNoForwards);
+        confirmCalls = p.getBoolean("confirmCalls", confirmCalls);
+        showUserId = p.getBoolean("showUserId", showUserId);
+        enableDpiBypass = p.getBoolean("enableDpiBypass", enableDpiBypass);
+        dpiBypassPreset = Math.max(0, p.getInt("dpiBypassPreset", dpiBypassPreset));
+        String savedDpiArgs = p.getString("dpiBypassCustomArgs", DEFAULT_DPI_BYPASS_ARGS);
+        dpiBypassCustomArgs = savedDpiArgs == null ? DEFAULT_DPI_BYPASS_ARGS : savedDpiArgs;
 
         Set<String> savedDeleted = p.getStringSet(KEY_DELETED_IDS, null);
         if (savedDeleted != null) {
@@ -142,9 +164,17 @@ public final class SentaConfig {
                 .putString("customBadgeColor", customBadgeColor == null ? "" : customBadgeColor)
                 .putBoolean("keepDeletedMessages", keepDeletedMessages)
                 .putBoolean("showSecondsInTime", showSecondsInTime)
-                .putBoolean("showPeerIds", showPeerIds)
                 .putBoolean("hideTypingStatus", hideTypingStatus)
                 .putBoolean("hideStories", hideStories)
+                .putBoolean("ghostReadMessages", ghostReadMessages)
+                .putBoolean("ghostReadStories", ghostReadStories)
+                .putBoolean("saveEditHistory", saveEditHistory)
+                .putBoolean("bypassNoForwards", bypassNoForwards)
+                .putBoolean("confirmCalls", confirmCalls)
+                .putBoolean("showUserId", showUserId)
+                .putBoolean("enableDpiBypass", enableDpiBypass)
+                .putInt("dpiBypassPreset", Math.max(0, dpiBypassPreset))
+                .putString("dpiBypassCustomArgs", dpiBypassCustomArgs == null ? DEFAULT_DPI_BYPASS_ARGS : dpiBypassCustomArgs)
                 .apply();
     }
 
@@ -182,9 +212,17 @@ public final class SentaConfig {
         customBadgeColor = "";
         keepDeletedMessages = true;
         showSecondsInTime = false;
-        showPeerIds = true;
         hideTypingStatus = false;
         hideStories = false;
+        ghostReadMessages = false;
+        ghostReadStories = false;
+        saveEditHistory = false;
+        bypassNoForwards = false;
+        confirmCalls = false;
+        showUserId = false;
+        enableDpiBypass = false;
+        dpiBypassPreset = 0;
+        dpiBypassCustomArgs = DEFAULT_DPI_BYPASS_ARGS;
         save();
     }
 
@@ -236,9 +274,17 @@ public final class SentaConfig {
             obj.put("customBadgeColor", customBadgeColor);
             obj.put("keepDeletedMessages", keepDeletedMessages);
             obj.put("showSecondsInTime", showSecondsInTime);
-            obj.put("showPeerIds", showPeerIds);
             obj.put("hideTypingStatus", hideTypingStatus);
             obj.put("hideStories", hideStories);
+            obj.put("ghostReadMessages", ghostReadMessages);
+            obj.put("ghostReadStories", ghostReadStories);
+            obj.put("saveEditHistory", saveEditHistory);
+            obj.put("bypassNoForwards", bypassNoForwards);
+            obj.put("confirmCalls", confirmCalls);
+            obj.put("showUserId", showUserId);
+            obj.put("enableDpiBypass", enableDpiBypass);
+            obj.put("dpiBypassPreset", dpiBypassPreset);
+            obj.put("dpiBypassCustomArgs", dpiBypassCustomArgs == null ? DEFAULT_DPI_BYPASS_ARGS : dpiBypassCustomArgs);
             return obj.toString(2);
         } catch (Exception e) {
             return "{}";
@@ -276,9 +322,18 @@ public final class SentaConfig {
             customBadgeColor = obj.optString("customBadgeColor", customBadgeColor);
             keepDeletedMessages = obj.optBoolean("keepDeletedMessages", keepDeletedMessages);
             showSecondsInTime = obj.optBoolean("showSecondsInTime", showSecondsInTime);
-            showPeerIds = obj.optBoolean("showPeerIds", showPeerIds);
             hideTypingStatus = obj.optBoolean("hideTypingStatus", hideTypingStatus);
             hideStories = obj.optBoolean("hideStories", hideStories);
+            ghostReadMessages = obj.optBoolean("ghostReadMessages", ghostReadMessages);
+            ghostReadStories = obj.optBoolean("ghostReadStories", ghostReadStories);
+            saveEditHistory = obj.optBoolean("saveEditHistory", saveEditHistory);
+            bypassNoForwards = obj.optBoolean("bypassNoForwards", bypassNoForwards);
+            confirmCalls = obj.optBoolean("confirmCalls", confirmCalls);
+            showUserId = obj.optBoolean("showUserId", showUserId);
+            enableDpiBypass = obj.optBoolean("enableDpiBypass", enableDpiBypass);
+            dpiBypassPreset = Math.max(0, obj.optInt("dpiBypassPreset", dpiBypassPreset));
+            String importedDpiArgs = obj.optString("dpiBypassCustomArgs", dpiBypassCustomArgs);
+            dpiBypassCustomArgs = importedDpiArgs == null ? DEFAULT_DPI_BYPASS_ARGS : importedDpiArgs;
             save();
             return true;
         } catch (Exception e) {

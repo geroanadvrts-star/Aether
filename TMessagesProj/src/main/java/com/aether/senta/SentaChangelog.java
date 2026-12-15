@@ -26,6 +26,26 @@ public final class SentaChangelog {
 
     private static final List<Entry> ENTRIES = Arrays.asList(
             new Entry(
+                    "v1.1.0",
+                    "2026-12-15",
+                    Arrays.asList(
+                            "Встроенный локальный обход DPI (без VPN) на базе ByeDPI (ciadpi / libbyedpi.so) с 5 стратегиями (Базовый, Мобильные операторы, Проводной интернет, Агрессивный, Свой пресет) и автозапуском.",
+                            "Режим призрака: чтение без галочек (с пунктом «Отметить прочитанным» в меню чата) и анонимный просмотр историй.",
+                            "История редактирования сообщений: локальное сохранение предыдущих версий текста и времени изменений с просмотром из контекстного меню («История изменений»).",
+                            "Снятие запрета на копирование, пересылку, сохранение медиа и скриншоты (обход noforwards и FLAG_SECURE).",
+                            "Подтверждение перед исходящим аудио- или видеозвонком и отображение ID и DC в профиле с копированием по нажатию.",
+                            "Обновлённый экран настроек Aether с разделами «Приватность (Призрак)», «Обход блокировок (Без VPN)» и «Чаты и интерфейс»."
+                    ),
+                    Arrays.asList(
+                            "Built-in local DPI bypass (no VPN) powered by ByeDPI (ciadpi / libbyedpi.so) with 5 strategy presets (Basic, Mobile carriers, Wired ISP, Aggressive, Custom preset) and autostart.",
+                            "Ghost Mode: read messages without read receipts (with manual 'Mark as read' in chat menu) and anonymous story viewing.",
+                            "Message edit history: locally saves previous text versions and timestamps, viewable via 'Edit History' in the message menu.",
+                            "Bypass noforwards restrictions for copying, forwarding, saving media, and screenshots/screen recording (FLAG_SECURE).",
+                            "Outgoing call confirmation dialog and profile ID + DC row with tap-to-copy.",
+                            "Reorganized Aether settings into Privacy (Ghost), DPI Bypass (No VPN), and Chats & Interface sections."
+                    )
+            ),
+            new Entry(
                     "v1.0.1",
                     "2026-12-06",
                     Arrays.asList(

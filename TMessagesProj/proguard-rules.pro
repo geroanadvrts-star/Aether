@@ -94,6 +94,11 @@
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
 
+# Aether embedded ByeDPI (ciadpi) JNI exports
+-keepclasseswithmembers,includedescriptorclasses class com.aether.senta.LocalDpiProxyManager {
+    native <methods>;
+}
+
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate

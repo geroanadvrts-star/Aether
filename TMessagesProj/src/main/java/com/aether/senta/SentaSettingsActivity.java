@@ -203,13 +203,27 @@ public class SentaSettingsActivity extends BaseFragment {
     private int badgeColorRow;
     private int colorsDividerRow;
 
-    private int qolHeaderRow;
+    private int privacyHeaderRow;
     private int antiDeleteRow;
-    private int showSecondsRow;
-    private int showPeerIdsRow;
+    private int saveEditHistoryRow;
     private int hideTypingRow;
+    private int ghostReadMessagesRow;
+    private int ghostReadStoriesRow;
+    private int privacyDividerRow;
+
+    private int dpiHeaderRow;
+    private int enableDpiBypassRow;
+    private int dpiPresetRow;
+    private int dpiCustomArgsRow;
+    private int dpiDividerRow;
+
+    private int chatsHeaderRow;
+    private int bypassNoForwardsRow;
+    private int confirmCallsRow;
+    private int showPeerIdsRow;
+    private int showSecondsRow;
     private int hideStoriesRow;
-    private int qolDividerRow;
+    private int chatsDividerRow;
 
     private int presetHeaderRow;
     private int exportPresetRow;
@@ -264,13 +278,31 @@ public class SentaSettingsActivity extends BaseFragment {
         badgeColorRow = rowCount++;
         colorsDividerRow = rowCount++;
 
-        qolHeaderRow = rowCount++;
+        privacyHeaderRow = rowCount++;
         antiDeleteRow = rowCount++;
-        showSecondsRow = rowCount++;
-        showPeerIdsRow = rowCount++;
+        saveEditHistoryRow = rowCount++;
         hideTypingRow = rowCount++;
+        ghostReadMessagesRow = rowCount++;
+        ghostReadStoriesRow = rowCount++;
+        privacyDividerRow = rowCount++;
+
+        dpiHeaderRow = rowCount++;
+        enableDpiBypassRow = rowCount++;
+        dpiPresetRow = rowCount++;
+        if (SentaConfig.dpiBypassPreset == LocalDpiProxyManager.PRESET_CUSTOM) {
+            dpiCustomArgsRow = rowCount++;
+        } else {
+            dpiCustomArgsRow = -1;
+        }
+        dpiDividerRow = rowCount++;
+
+        chatsHeaderRow = rowCount++;
+        bypassNoForwardsRow = rowCount++;
+        confirmCallsRow = rowCount++;
+        showPeerIdsRow = rowCount++;
+        showSecondsRow = rowCount++;
         hideStoriesRow = rowCount++;
-        qolDividerRow = rowCount++;
+        chatsDividerRow = rowCount++;
 
         presetHeaderRow = rowCount++;
         exportPresetRow = rowCount++;
@@ -480,22 +512,96 @@ public class SentaSettingsActivity extends BaseFragment {
                 SentaConfig.keepDeletedMessages = !SentaConfig.keepDeletedMessages;
                 SentaConfig.save();
                 ((TextCheckCell) view).setChecked(SentaConfig.keepDeletedMessages);
+            } else if (position == saveEditHistoryRow) {
+                SentaConfig.saveEditHistory = !SentaConfig.saveEditHistory;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.saveEditHistory);
             } else if (position == showSecondsRow) {
                 SentaConfig.showSecondsInTime = !SentaConfig.showSecondsInTime;
                 SentaConfig.save();
                 ((TextCheckCell) view).setChecked(SentaConfig.showSecondsInTime);
             } else if (position == showPeerIdsRow) {
-                SentaConfig.showPeerIds = !SentaConfig.showPeerIds;
+                SentaConfig.showUserId = !SentaConfig.showUserId;
                 SentaConfig.save();
-                ((TextCheckCell) view).setChecked(SentaConfig.showPeerIds);
+                ((TextCheckCell) view).setChecked(SentaConfig.showUserId);
             } else if (position == hideTypingRow) {
                 SentaConfig.hideTypingStatus = !SentaConfig.hideTypingStatus;
                 SentaConfig.save();
                 ((TextCheckCell) view).setChecked(SentaConfig.hideTypingStatus);
+            } else if (position == ghostReadMessagesRow) {
+                SentaConfig.ghostReadMessages = !SentaConfig.ghostReadMessages;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.ghostReadMessages);
+            } else if (position == ghostReadStoriesRow) {
+                SentaConfig.ghostReadStories = !SentaConfig.ghostReadStories;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.ghostReadStories);
+            } else if (position == bypassNoForwardsRow) {
+                SentaConfig.bypassNoForwards = !SentaConfig.bypassNoForwards;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.bypassNoForwards);
+            } else if (position == confirmCallsRow) {
+                SentaConfig.confirmCalls = !SentaConfig.confirmCalls;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.confirmCalls);
             } else if (position == hideStoriesRow) {
                 SentaConfig.hideStories = !SentaConfig.hideStories;
                 SentaConfig.save();
                 ((TextCheckCell) view).setChecked(SentaConfig.hideStories);
+            } else if (position == enableDpiBypassRow) {
+                SentaConfig.enableDpiBypass = !SentaConfig.enableDpiBypass;
+                SentaConfig.save();
+                ((TextCheckCell) view).setChecked(SentaConfig.enableDpiBypass);
+                if (SentaConfig.enableDpiBypass) {
+                    LocalDpiProxyManager.getInstance().start();
+                } else {
+                    LocalDpiProxyManager.getInstance().stop();
+                }
+            } else if (position == dpiPresetRow) {
+                String[] titles = LocalDpiProxyManager.getPresetTitles(ru);
+                new AlertDialog.Builder(context)
+                        .setTitle(ru ? "Стратегия обхода" : "DPI Bypass Strategy")
+                        .setItems(titles, (d, which) -> {
+                            SentaConfig.dpiBypassPreset = which;
+                            SentaConfig.save();
+                            updateRows();
+                            adapter.notifyDataSetChanged();
+                            if (SentaConfig.enableDpiBypass) {
+                                LocalDpiProxyManager.getInstance().restart();
+                            }
+                        })
+                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .show();
+            } else if (position == dpiCustomArgsRow) {
+                EditText input = new EditText(context);
+                input.setText(SentaConfig.dpiBypassCustomArgs == null ? SentaConfig.DEFAULT_DPI_BYPASS_ARGS : SentaConfig.dpiBypassCustomArgs);
+                input.setHint(SentaConfig.DEFAULT_DPI_BYPASS_ARGS);
+                new AlertDialog.Builder(context)
+                        .setTitle(ru ? "Свои параметры ciadpi" : "Custom ciadpi Arguments")
+                        .setView(input)
+                        .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                            String val = input.getText().toString().trim();
+                            SentaConfig.dpiBypassCustomArgs = val.isEmpty() ? SentaConfig.DEFAULT_DPI_BYPASS_ARGS : val;
+                            SentaConfig.save();
+                            if (dpiCustomArgsRow >= 0) {
+                                adapter.notifyItemChanged(dpiCustomArgsRow);
+                            }
+                            if (SentaConfig.enableDpiBypass && SentaConfig.dpiBypassPreset == LocalDpiProxyManager.PRESET_CUSTOM) {
+                                LocalDpiProxyManager.getInstance().restart();
+                            }
+                        })
+                        .setNeutralButton(ru ? "По умолчанию" : "Default", (d, w) -> {
+                            SentaConfig.dpiBypassCustomArgs = SentaConfig.DEFAULT_DPI_BYPASS_ARGS;
+                            SentaConfig.save();
+                            if (dpiCustomArgsRow >= 0) {
+                                adapter.notifyItemChanged(dpiCustomArgsRow);
+                            }
+                            if (SentaConfig.enableDpiBypass && SentaConfig.dpiBypassPreset == LocalDpiProxyManager.PRESET_CUSTOM) {
+                                LocalDpiProxyManager.getInstance().restart();
+                            }
+                        })
+                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .show();
             } else if (position == exportPresetRow) {
                 ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
@@ -512,16 +618,24 @@ public class SentaSettingsActivity extends BaseFragment {
                             boolean ok = SentaConfig.importJson(input.getText().toString());
                             if (ok) {
                                 SentaThemeHelper.applyCustomColors(getParentLayout());
+                                if (SentaConfig.enableDpiBypass) {
+                                    LocalDpiProxyManager.getInstance().restart();
+                                } else {
+                                    LocalDpiProxyManager.getInstance().stop();
+                                }
                             }
                             Toast.makeText(context, ok
                                     ? (ru ? "Пресет применён" : "Preset imported")
                                     : (ru ? "Некорректный JSON" : "Invalid JSON"), Toast.LENGTH_SHORT).show();
+                            updateRows();
                             adapter.notifyDataSetChanged();
                         })
                         .setNegativeButton(ru ? "Отмена" : "Cancel", null)
                         .show();
             } else if (position == resetRow) {
                 SentaConfig.resetDefaults();
+                LocalDpiProxyManager.getInstance().stop();
+                updateRows();
                 adapter.notifyDataSetChanged();
                 Toast.makeText(context, ru ? "Настройки .senta сброшены" : ".senta settings reset", Toast.LENGTH_SHORT).show();
             }
@@ -551,11 +665,13 @@ public class SentaSettingsActivity extends BaseFragment {
         @Override
         public int getItemViewType(int position) {
             if (position == themesHeaderRow || position == visualsHeaderRow || position == effectsHeaderRow
-                    || position == colorsHeaderRow || position == qolHeaderRow || position == presetHeaderRow) {
+                    || position == colorsHeaderRow || position == privacyHeaderRow || position == dpiHeaderRow
+                    || position == chatsHeaderRow || position == presetHeaderRow) {
                 return TYPE_HEADER;
             }
             if (position == themesDividerRow || position == visualsDividerRow || position == effectsDividerRow
-                    || position == colorsDividerRow || position == qolDividerRow) {
+                    || position == colorsDividerRow || position == privacyDividerRow || position == dpiDividerRow
+                    || position == chatsDividerRow) {
                 return TYPE_SHADOW;
             }
             if (position == particleCountRow || position == particleSpeedRow || position == particleSizeRow
@@ -570,8 +686,10 @@ public class SentaSettingsActivity extends BaseFragment {
                     || position == uiGlowRow || position == galaxyVortexRow || position == matrixFieldsRow
                     || position == stardustBreathRow || position == shootingStarsRow || position == gyroParallaxRow
                     || position == scrollWarpRow || position == constellationRow || position == audioVisualizerRow
-                    || position == antiDeleteRow || position == showSecondsRow || position == showPeerIdsRow
-                    || position == hideTypingRow || position == hideStoriesRow) {
+                    || position == antiDeleteRow || position == saveEditHistoryRow || position == hideTypingRow
+                    || position == ghostReadMessagesRow || position == ghostReadStoriesRow || position == enableDpiBypassRow
+                    || position == bypassNoForwardsRow || position == confirmCallsRow || position == showPeerIdsRow
+                    || position == showSecondsRow || position == hideStoriesRow) {
                 return TYPE_CHECK;
             }
             return TYPE_TEXT;
@@ -618,7 +736,9 @@ public class SentaSettingsActivity extends BaseFragment {
                 else if (position == visualsHeaderRow) cell.setText(ru ? "Визуал и слайдеры .senta" : ".senta Visuals & Sliders");
                 else if (position == effectsHeaderRow) cell.setText(ru ? "Космические эффекты" : "Cosmic Effects");
                 else if (position == colorsHeaderRow) cell.setText(ru ? "Кастомизация цветов" : "Color Customization");
-                else if (position == qolHeaderRow) cell.setText(ru ? "Функции клиента (QoL)" : "Client QoL Features");
+                else if (position == privacyHeaderRow) cell.setText(ru ? "Приватность (Призрак)" : "Privacy (Ghost)");
+                else if (position == dpiHeaderRow) cell.setText(ru ? "Обход блокировок (Без VPN)" : "DPI Bypass (No VPN)");
+                else if (position == chatsHeaderRow) cell.setText(ru ? "Чаты и интерфейс" : "Chats & Interface");
                 else if (position == presetHeaderRow) cell.setText(ru ? "Пресеты" : "Presets");
             } else if (type == TYPE_SLIDER) {
                 SliderRowView cell = (SliderRowView) holder.itemView;
@@ -656,6 +776,8 @@ public class SentaSettingsActivity extends BaseFragment {
                 else if (position == grayThemeRow) cell.setText("Apply .senta Gray Theme", true);
                 else if (position == whiteThemeRow) cell.setText("Apply .senta White Theme", true);
                 else if (position == changelogRow) cell.setText(ru ? "Журнал обновлений Aether" : "Aether Update Logs", false);
+                else if (position == dpiPresetRow) cell.setTextAndValue(ru ? "Стратегия обхода" : "Bypass strategy", LocalDpiProxyManager.getPresetTitle(SentaConfig.dpiBypassPreset, ru), dpiCustomArgsRow != -1);
+                else if (position == dpiCustomArgsRow) cell.setTextAndValue(ru ? "Свои параметры ciadpi" : "Custom ciadpi args", SentaConfig.dpiBypassCustomArgs == null ? SentaConfig.DEFAULT_DPI_BYPASS_ARGS : SentaConfig.dpiBypassCustomArgs, false);
                 else if (position == exportPresetRow) cell.setText(ru ? "Экспорт пресета (JSON)" : "Export Preset (JSON)", true);
                 else if (position == importPresetRow) cell.setText(ru ? "Импорт пресета (JSON)" : "Import Preset (JSON)", true);
                 else if (position == resetRow) cell.setText(ru ? "Сбросить настройки .senta" : "Reset .senta Settings", false);
@@ -673,10 +795,16 @@ public class SentaSettingsActivity extends BaseFragment {
                 else if (position == scrollWarpRow) cell.setTextAndCheck(ru ? "Инерция звёзд при скролле" : "Scroll Momentum Warp", SentaConfig.scrollWarp, true);
                 else if (position == constellationRow) cell.setTextAndCheck(ru ? "Сетка созвездий" : "Constellation Web", SentaConfig.constellationEnabled, true);
                 else if (position == audioVisualizerRow) cell.setTextAndCheck(ru ? "Аудиовизуализатор в чате" : "Audio Visualizer in chats", SentaConfig.audioVisualizer, false);
-                else if (position == antiDeleteRow) cell.setTextAndCheck(ru ? "Anti-Delete (сохранять удалённые)" : "Anti-Delete (keep deleted messages)", SentaConfig.keepDeletedMessages, true);
+                else if (position == antiDeleteRow) cell.setTextAndCheck(ru ? "Просмотр удалённых сообщений" : "Anti-Delete (keep deleted messages)", SentaConfig.keepDeletedMessages, true);
+                else if (position == saveEditHistoryRow) cell.setTextAndCheck(ru ? "История редактирования сообщений" : "Save message edit history", SentaConfig.saveEditHistory, true);
+                else if (position == hideTypingRow) cell.setTextAndCheck(ru ? "Скрытие статуса «печатает»" : "Hide \"typing...\" status", SentaConfig.hideTypingStatus, true);
+                else if (position == ghostReadMessagesRow) cell.setTextAndCheck(ru ? "Чтение без галочек" : "Ghost read (no read receipts)", SentaConfig.ghostReadMessages, true);
+                else if (position == ghostReadStoriesRow) cell.setTextAndCheck(ru ? "Анонимный просмотр историй" : "Anonymous story viewing", SentaConfig.ghostReadStories, false);
+                else if (position == enableDpiBypassRow) cell.setTextAndCheck(ru ? "Встроенный обход DPI" : "Built-in DPI bypass", SentaConfig.enableDpiBypass, true);
+                else if (position == bypassNoForwardsRow) cell.setTextAndCheck(ru ? "Снятие запрета копирования и пересылки" : "Bypass noforwards & screenshots", SentaConfig.bypassNoForwards, true);
+                else if (position == confirmCallsRow) cell.setTextAndCheck(ru ? "Подтверждение перед звонком" : "Confirm before calling", SentaConfig.confirmCalls, true);
+                else if (position == showPeerIdsRow) cell.setTextAndCheck(ru ? "Показывать ID и DC в профиле" : "Show User/Chat ID & DC", SentaConfig.showUserId, true);
                 else if (position == showSecondsRow) cell.setTextAndCheck(ru ? "Секунды во времени (HH:MM:SS)" : "Show seconds in timestamps", SentaConfig.showSecondsInTime, true);
-                else if (position == showPeerIdsRow) cell.setTextAndCheck(ru ? "Показывать ID и DC в профиле" : "Show User/Chat ID & DC", SentaConfig.showPeerIds, true);
-                else if (position == hideTypingRow) cell.setTextAndCheck(ru ? "Скрывать статус «печатает...»" : "Hide \"typing...\" status", SentaConfig.hideTypingStatus, true);
                 else if (position == hideStoriesRow) cell.setTextAndCheck(ru ? "Скрыть панель историй" : "Hide Stories bar", SentaConfig.hideStories, false);
             }
         }

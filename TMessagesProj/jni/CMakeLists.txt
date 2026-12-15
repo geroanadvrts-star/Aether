@@ -224,6 +224,24 @@ twidget_client_sources(${NATIVE_LIB})
 target_link_options(twidget PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_options(twidget PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/twidget/exports.map")
 
+# Aether embedded ByeDPI (ciadpi) local SOCKS5 proxy library
+add_library(byedpi SHARED
+        byedpi/packets.c
+        byedpi/main.c
+        byedpi/conev.c
+        byedpi/proxy.c
+        byedpi/desync.c
+        byedpi/mpool.c
+        byedpi/byedpi_jni.c
+)
+target_include_directories(byedpi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/byedpi")
+target_compile_definitions(byedpi PRIVATE ANDROID_APP _XOPEN_SOURCE=500)
+target_compile_options(byedpi PRIVATE -std=c11 -O2)
+target_link_options(byedpi PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(byedpi PRIVATE "-Wl,-z,common-page-size=16384")
+target_link_options(byedpi PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/byedpi/exports.map")
+target_link_libraries(byedpi PRIVATE log)
+
 # [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)
 # [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
