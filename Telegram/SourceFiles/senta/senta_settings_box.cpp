@@ -721,6 +721,10 @@ void BuildSettingsBox(
 		state->saveEditHistory,
 		[=](bool v) { state->saveEditHistory = v; });
 	addToggle(
+		ru ? QString::fromUtf8("Сохранять исчезающие фото/видео") : u"Save disappearing photos & videos"_q,
+		state->saveDisappearingMedia,
+		[=](bool v) { state->saveDisappearingMedia = v; });
+	addToggle(
 		ru ? QString::fromUtf8("Скрытие статуса «печатает»") : u"Hide \"typing...\" status"_q,
 		state->hideTypingStatus,
 		[=](bool v) { state->hideTypingStatus = v; });

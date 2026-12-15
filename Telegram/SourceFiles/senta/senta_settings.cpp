@@ -52,6 +52,7 @@ constexpr auto kKeyHideStories = std::string_view("senta_hide_stories");
 constexpr auto kKeyGhostReadMessages = std::string_view("senta_ghost_read_messages");
 constexpr auto kKeyGhostReadStories = std::string_view("senta_ghost_read_stories");
 constexpr auto kKeySaveEditHistory = std::string_view("senta_save_edit_history");
+constexpr auto kKeySaveDisappearingMedia = std::string_view("senta_save_disappearing_media");
 constexpr auto kKeyBypassNoForwards = std::string_view("senta_bypass_no_forwards");
 constexpr auto kKeyConfirmCalls = std::string_view("senta_confirm_calls");
 constexpr auto kKeyEnableDpiBypass = std::string_view("senta_enable_dpi_bypass");
@@ -177,6 +178,7 @@ void EnsureLoaded(State &state) {
 	s.ghostReadMessages = prefs.readPref<bool>(kKeyGhostReadMessages, s.ghostReadMessages);
 	s.ghostReadStories = prefs.readPref<bool>(kKeyGhostReadStories, s.ghostReadStories);
 	s.saveEditHistory = prefs.readPref<bool>(kKeySaveEditHistory, s.saveEditHistory);
+	s.saveDisappearingMedia = prefs.readPref<bool>(kKeySaveDisappearingMedia, s.saveDisappearingMedia);
 	s.bypassNoForwards = prefs.readPref<bool>(kKeyBypassNoForwards, s.bypassNoForwards);
 	s.confirmCalls = prefs.readPref<bool>(kKeyConfirmCalls, s.confirmCalls);
 	s.enableDpiBypass = prefs.readPref<bool>(kKeyEnableDpiBypass, s.enableDpiBypass);
@@ -245,6 +247,7 @@ void SaveSettings(const Settings &settings) {
 		prefs.writePref<bool>(kKeyGhostReadMessages, clean.ghostReadMessages);
 		prefs.writePref<bool>(kKeyGhostReadStories, clean.ghostReadStories);
 		prefs.writePref<bool>(kKeySaveEditHistory, clean.saveEditHistory);
+		prefs.writePref<bool>(kKeySaveDisappearingMedia, clean.saveDisappearingMedia);
 		prefs.writePref<bool>(kKeyBypassNoForwards, clean.bypassNoForwards);
 		prefs.writePref<bool>(kKeyConfirmCalls, clean.confirmCalls);
 		prefs.writePref<bool>(kKeyEnableDpiBypass, clean.enableDpiBypass);
@@ -301,6 +304,7 @@ QByteArray ExportSettingsJson() {
 	obj[u"ghostReadMessages"_q] = s.ghostReadMessages;
 	obj[u"ghostReadStories"_q] = s.ghostReadStories;
 	obj[u"saveEditHistory"_q] = s.saveEditHistory;
+	obj[u"saveDisappearingMedia"_q] = s.saveDisappearingMedia;
 	obj[u"bypassNoForwards"_q] = s.bypassNoForwards;
 	obj[u"confirmCalls"_q] = s.confirmCalls;
 	obj[u"enableDpiBypass"_q] = s.enableDpiBypass;
@@ -368,6 +372,7 @@ bool ImportSettingsJson(const QByteArray &data) {
 	readBool(u"ghostReadMessages"_q, s.ghostReadMessages);
 	readBool(u"ghostReadStories"_q, s.ghostReadStories);
 	readBool(u"saveEditHistory"_q, s.saveEditHistory);
+	readBool(u"saveDisappearingMedia"_q, s.saveDisappearingMedia);
 	readBool(u"bypassNoForwards"_q, s.bypassNoForwards);
 	readBool(u"confirmCalls"_q, s.confirmCalls);
 	readBool(u"enableDpiBypass"_q, s.enableDpiBypass);

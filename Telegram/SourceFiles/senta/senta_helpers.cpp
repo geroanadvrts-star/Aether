@@ -7,7 +7,11 @@ This file is part of Aether, a Telegram Desktop fork.
 #include "base/unixtime.h"
 #include "boxes/abstract_box.h"
 #include "data/data_channel.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
 #include "data/data_histories.h"
+#include "data/data_media_types.h"
+#include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
@@ -37,12 +41,14 @@ This file is part of Aether, a Telegram Desktop fork.
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QStandardPaths>
 
 #include <algorithm>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Senta {
@@ -193,6 +199,47 @@ QString FormatTimestamp(TimeId ts) {
 		? u"dd.MM.yyyy HH:mm:ss"_q
 		: u"dd.MM.yyyy HH:mm"_q;
 	return dt.toString(fmt);
+}
+
+struct SavedTtlStore {
+	std::mutex mutex;
+	std::unordered_set<uint64> keys;
+};
+
+SavedTtlStore &GlobalSavedTtlStore() {
+	static SavedTtlStore store;
+	return store;
+}
+
+uint64 PackTtlMsgKey(FullMsgId id) {
+	return (uint64(id.peer.value) * 11400714819323198485ULL) ^ uint64(id.msg.bare);
+}
+
+QString DisappearingSaveDir() {
+	auto base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+	if (base.isEmpty()) {
+		base = cWorkingDir();
+	}
+	return QDir(base).filePath(u"Aether/Disappearing"_q);
+}
+
+QString GuessExtensionForDocument(not_null<DocumentData*> document) {
+	const auto name = document->filename();
+	const auto dot = name.lastIndexOf(QChar('.'));
+	if (dot > 0 && dot < name.size() - 1) {
+		const auto ext = name.mid(dot + 1).toLower();
+		if (ext.size() <= 5) {
+			return ext;
+		}
+	}
+	const auto mime = document->mimeString().toLower();
+	if (mime.contains(u"mp4"_q)) return u"mp4"_q;
+	if (mime.contains(u"webm"_q)) return u"webm"_q;
+	if (mime.contains(u"gif"_q)) return u"gif"_q;
+	if (mime.contains(u"png"_q)) return u"png"_q;
+	if (mime.contains(u"webp"_q)) return u"webp"_q;
+	if (mime.contains(u"ogg"_q)) return u"ogg"_q;
+	return document->isVideoFile() ? u"mp4"_q : u"bin"_q;
 }
 
 } // namespace
@@ -458,6 +505,79 @@ void ShowEditHistoryBox(
 			box->closeBox();
 		});
 	}));
+}
+
+void TrySaveDisappearingMedia(
+		HistoryItem *item,
+		Data::PhotoMedia *photoMedia,
+		DocumentData *document,
+		Data::DocumentMedia *documentMedia) {
+	if (!CurrentSettings().saveDisappearingMedia || !item) {
+		return;
+	}
+	const auto media = item->media();
+	if (!media || !media->ttlSeconds()) {
+		return;
+	}
+	const auto id = item->fullId();
+	if (!id) {
+		return;
+	}
+
+	const auto packed = PackTtlMsgKey(id);
+	{
+		auto &store = GlobalSavedTtlStore();
+		std::lock_guard<std::mutex> lock(store.mutex);
+		if (store.keys.contains(packed)) {
+			return;
+		}
+	}
+
+	const auto dirPath = DisappearingSaveDir();
+	const auto stamp = QDateTime::currentDateTime().toString(u"yyyyMMdd_HHmmss"_q);
+	const auto prefix = u"aether_ttl_%1_%2_%3."_q
+		.arg(id.peer.value)
+		.arg(id.msg.bare)
+		.arg(stamp);
+
+	bool saved = false;
+	if (document && documentMedia && documentMedia->loaded()) {
+		QDir().mkpath(dirPath);
+		const auto destPath = QDir(dirPath).filePath(
+			prefix + GuessExtensionForDocument(document));
+		const auto bytes = documentMedia->bytes();
+		if (!bytes.isEmpty()) {
+			QFile out(destPath);
+			if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)
+				&& out.write(bytes) == bytes.size()
+				&& out.flush()) {
+				out.close();
+				saved = true;
+			}
+		} else {
+			const auto &location = document->location(true);
+			if (location.accessEnable()) {
+				if (!location.name().isEmpty() && QFile::exists(location.name())) {
+					QFile::remove(destPath);
+					saved = QFile::copy(location.name(), destPath);
+				}
+				location.accessDisable();
+			}
+		}
+	} else if (photoMedia && photoMedia->loaded()) {
+		QDir().mkpath(dirPath);
+		const auto destPath = QDir(dirPath).filePath(prefix + u"jpg"_q);
+		saved = photoMedia->saveToFile(destPath);
+	}
+
+	if (saved) {
+		auto &store = GlobalSavedTtlStore();
+		std::lock_guard<std::mutex> lock(store.mutex);
+		if (store.keys.size() > 500) {
+			store.keys.clear();
+		}
+		store.keys.insert(packed);
+	}
 }
 
 void ConfirmOutgoingCall(

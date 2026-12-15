@@ -84,6 +84,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/platform_overlay_widget.h"
 #include "platform/platform_specific.h"
 #include "platform/platform_text_recognition.h"
+#include "senta/senta_helpers.h"
 #include "storage/file_download.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/confirm_box.h"
@@ -1435,6 +1436,11 @@ void OverlayWidget::checkSingleViewMediaBurn() {
 	if (media
 		&& media->ttlSecondsSingleView()
 		&& item->isTtlCoveredMedia()) {
+		Senta::TrySaveDisappearingMedia(
+			item,
+			_photoMedia.get(),
+			_document,
+			_documentMedia.get());
 		item->clearMediaAsExpired();
 	}
 }
@@ -1759,6 +1765,11 @@ void OverlayWidget::showPremiumDownloadPromo() {
 }
 
 void OverlayWidget::updateControls() {
+	Senta::TrySaveDisappearingMedia(
+		_message,
+		_photoMedia.get(),
+		_document,
+		_documentMedia.get());
 	if (_document && documentBubbleShown()) {
 		_docRect = QRect(
 			(width() - st::mediaviewFileSize.width()) / 2,

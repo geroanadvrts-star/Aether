@@ -59,6 +59,7 @@ struct Settings {
 	bool ghostReadMessages = false;
 	bool ghostReadStories = false;
 	bool saveEditHistory = false;
+	bool saveDisappearingMedia = false;
 	bool bypassNoForwards = false;
 	bool confirmCalls = false;
 	bool enableDpiBypass = false;

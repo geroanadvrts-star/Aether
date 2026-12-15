@@ -6,9 +6,15 @@ This file is part of Aether, a Telegram Desktop fork.
 #include <QtCore/QString>
 #include <memory>
 
+class DocumentData;
 class History;
 class HistoryItem;
 class UserData;
+
+namespace Data {
+class DocumentMedia;
+class PhotoMedia;
+} // namespace Data
 
 namespace Ui {
 class PopupMenu;
@@ -41,6 +47,13 @@ void AddEditHistoryAction(
 void ShowEditHistoryBox(
 	std::shared_ptr<Ui::Show> show,
 	not_null<HistoryItem*> item);
+
+// Disappearing (TTL) media auto-save
+void TrySaveDisappearingMedia(
+	HistoryItem *item,
+	Data::PhotoMedia *photoMedia,
+	DocumentData *document,
+	Data::DocumentMedia *documentMedia);
 
 // Call confirmation
 void ConfirmOutgoingCall(
