@@ -7,19 +7,22 @@ This file is part of Aether, a Telegram Desktop fork.
 #include <QtCore/QStringList>
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <thread>
 
 namespace Senta {
 
+class TgWsBridge;
+
 class DpiProxyManager final {
 public:
 	static constexpr int kDefaultPort = 10808;
-	static constexpr int kPresetBasic = 0;
-	static constexpr int kPresetMobile = 1;
-	static constexpr int kPresetWired = 2;
-	static constexpr int kPresetAggressive = 3;
-	static constexpr int kPresetCustom = 4;
+	static constexpr int kPresetBasic = 0;      // TG-WS Auto (WSS + auto ByeDPI TLS fallback)
+	static constexpr int kPresetMobile = 1;     // TG-WS + ByeDPI TLS (Rostelecom / Mobile)
+	static constexpr int kPresetWired = 2;      // ByeDPI TCP (Wired ISP)
+	static constexpr int kPresetAggressive = 3; // ByeDPI TCP (Aggressive)
+	static constexpr int kPresetCustom = 4;     // Custom ciadpi args
 
 	static DpiProxyManager &Instance();
 
@@ -39,15 +42,17 @@ public:
 	[[nodiscard]] int activePort() const;
 
 private:
-	DpiProxyManager() = default;
+	DpiProxyManager();
 	~DpiProxyManager();
 
-	void stopNativeLocked();
+	bool startNativeLocked(int port, const QString &rawArgs);
+	void stopAllLocked();
 	void activateTelegramProxy(int port);
 	void disableTelegramProxyIfLocal(int portSnapshot);
 
 	mutable std::mutex _mutex;
 	std::thread _worker;
+	std::unique_ptr<TgWsBridge> _wsBridge;
 	std::atomic<int> _activePort{ 0 };
 	int _registeredPort = 0;
 };
