@@ -4,7 +4,7 @@
 #ifdef _WIN32
     #include <winsock2.h>
 #endif
-#ifdef ANDROID_APP
+#if defined(ANDROID_APP) || defined(__ANDROID__)
     #include <android/log.h>
 #endif
 
@@ -20,9 +20,9 @@
     #define uniperror(str) \
         fprintf(stderr, "%s: %d\n", str, GetLastError())
 #else
-    #ifdef ANDROID_APP
+    #if defined(ANDROID_APP) || defined(__ANDROID__)
     #define uniperror(str) \
-        __android_log_print(ANDROID_LOG_ERROR, "proxy", \
+        __android_log_print(ANDROID_LOG_ERROR, "AetherByeDPI", \
             "%s: %s\n", str, strerror(errno))
     #else
     #define uniperror(str) \
@@ -51,12 +51,13 @@ static inline int unie(int e)
     return e;
 }
 
-#ifdef ANDROID_APP
+#if defined(ANDROID_APP) || defined(__ANDROID__)
     #define LOG_E ANDROID_LOG_ERROR
     #define LOG_S ANDROID_LOG_DEBUG
     #define LOG_L ANDROID_LOG_VERBOSE
     #define LOG(s, str, ...) \
-        __android_log_print(s, "proxy", str, ##__VA_ARGS__)
+        do { if ((s) == ANDROID_LOG_ERROR || params.debug > 0) \
+            __android_log_print(s, "AetherByeDPI", str, ##__VA_ARGS__); } while (0)
 #else
     #define LOG_E -1
     #define LOG_S 1

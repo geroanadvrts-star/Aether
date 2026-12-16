@@ -640,7 +640,7 @@ public class SentaSettingsActivity extends BaseFragment {
                         .show();
             } else if (position == resetRow) {
                 SentaConfig.resetDefaults();
-                LocalDpiProxyManager.getInstance().stop();
+                LocalDpiProxyManager.getInstance().restart();
                 updateRows();
                 adapter.notifyDataSetChanged();
                 Toast.makeText(context, ru ? "Настройки .senta сброшены" : ".senta settings reset", Toast.LENGTH_SHORT).show();

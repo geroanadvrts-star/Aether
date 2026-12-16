@@ -23286,6 +23286,9 @@ public class ChatActivity extends BaseFragment implements
             if ((updateMask & MessagesController.UPDATE_MASK_USER_PRINT) != 0) {
                 updateSubtitle = true;
             }
+            if ((updateMask & MessagesController.UPDATE_MASK_CHAT) != 0) {
+                com.aether.senta.AetherDeletedHelper.refreshVisibleDeletedCells(chatListView, currentAccount);
+            }
             if ((updateMask & MessagesController.UPDATE_MASK_CHAT) != 0 && currentChat != null) {
                 boolean fwdBefore = isPeerNoForwards();
                 TLRPC.Chat chat = getMessagesController().getChat(currentChat.id);

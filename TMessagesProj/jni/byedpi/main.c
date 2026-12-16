@@ -360,6 +360,9 @@ int start_byedpi_proxy(int argc, char **argv)
 {
     reset_default_params();
     optind = 1;
+    #if defined(__ANDROID__) || defined(__APPLE__) || defined(__FreeBSD__)
+    optreset = 1;
+    #endif
     opterr = 0;
     #ifdef _WIN32
     WSADATA wsa;

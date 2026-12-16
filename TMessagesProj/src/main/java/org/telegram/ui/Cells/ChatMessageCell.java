@@ -15775,8 +15775,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             currentTimeString = timeString;
         }
         if (currentMessageObject != null && com.aether.senta.SentaConfig.isMessageDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId())) {
-            String delLabel = com.aether.senta.SentaChangelog.isRussian() ? "удалено · " : "deleted · ";
-            currentTimeString = TextUtils.concat(delLabel, currentTimeString);
+            currentTimeString = com.aether.senta.AetherDeletedHelper.formatDeletedTime(currentTimeString, Theme.isCurrentThemeDark());
         }
         if (currentMessageObject.isStakedDice()) {
             currentTimeString = TextUtils.concat("💎", StarsIntroActivity.formatTON(currentMessageObject.getStakedDiceAmount()), "  ", currentTimeString);

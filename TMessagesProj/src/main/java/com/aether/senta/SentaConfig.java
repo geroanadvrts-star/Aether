@@ -22,7 +22,9 @@ public final class SentaConfig {
     public static final int THEME_BLACK = 0;
     public static final int THEME_GRAY = 1;
     public static final int THEME_WHITE = 2;
-    public static final String DEFAULT_DPI_BYPASS_ARGS = "--split 1 --disorder 1 --tlsrec 1+s";
+    public static final String DEFAULT_DPI_BYPASS_ARGS = "-T 3 --oob 1 --auto=torst --disorder 1 --auto=torst --split 1 --disorder 3 --auto=torst --fake -1 --ttl 8 --split 2";
+    private static final String LEGACY_DPI_BYPASS_ARGS = "--split 1 --disorder 1 --tlsrec 1+s";
+    private static final int DPI_CONFIG_VERSION = 2;
 
     public static boolean enabled = true;
     public static boolean showParticlesInChat = true;
@@ -70,7 +72,7 @@ public final class SentaConfig {
     public static boolean showUserId = false;
 
     // Built-in local DPI bypass (ciadpi, no VPN)
-    public static boolean enableDpiBypass = false;
+    public static boolean enableDpiBypass = true;
     public static int dpiBypassPreset = 0;
     public static String dpiBypassCustomArgs = DEFAULT_DPI_BYPASS_ARGS;
 
@@ -128,6 +130,17 @@ public final class SentaConfig {
         dpiBypassPreset = Math.max(0, p.getInt("dpiBypassPreset", dpiBypassPreset));
         String savedDpiArgs = p.getString("dpiBypassCustomArgs", DEFAULT_DPI_BYPASS_ARGS);
         dpiBypassCustomArgs = savedDpiArgs == null ? DEFAULT_DPI_BYPASS_ARGS : savedDpiArgs;
+        if (p.getInt("dpiConfigVersion", 0) < DPI_CONFIG_VERSION) {
+            enableDpiBypass = true;
+            if (LEGACY_DPI_BYPASS_ARGS.equals(dpiBypassCustomArgs.trim())) {
+                dpiBypassCustomArgs = DEFAULT_DPI_BYPASS_ARGS;
+            }
+            p.edit()
+                    .putInt("dpiConfigVersion", DPI_CONFIG_VERSION)
+                    .putBoolean("enableDpiBypass", enableDpiBypass)
+                    .putString("dpiBypassCustomArgs", dpiBypassCustomArgs)
+                    .apply();
+        }
 
         Set<String> savedDeleted = p.getStringSet(KEY_DELETED_IDS, null);
         if (savedDeleted != null) {
@@ -224,7 +237,7 @@ public final class SentaConfig {
         bypassNoForwards = false;
         confirmCalls = false;
         showUserId = false;
-        enableDpiBypass = false;
+        enableDpiBypass = true;
         dpiBypassPreset = 0;
         dpiBypassCustomArgs = DEFAULT_DPI_BYPASS_ARGS;
         save();
@@ -376,7 +389,11 @@ public final class SentaConfig {
             return true;
         }
         // Private chats & basic groups receive TL_updateDeleteMessages with dialogId == 0
-        return dialogId >= 0 && deletedMessageKeys.contains(account + ":0:" + msgId);
+        if (dialogId >= 0) {
+            return deletedMessageKeys.contains(account + ":0:" + msgId);
+        }
+        return !org.telegram.messenger.ChatObject.isChannel(-dialogId, account)
+                && deletedMessageKeys.contains(account + ":0:" + msgId);
     }
 
     private static int clamp(int v, int min, int max) {

@@ -34,10 +34,10 @@ public final class LocalDpiProxyManager {
     public static final int PRESET_CUSTOM = 4;
 
     private static final String[] PRESET_ARGS = new String[]{
-            "--split 1 --disorder 1 --tlsrec 1+s",
-            "--tlsrec 1+s --split 2 --disorder 1",
-            "--split 1 --oob 1 --tlsrec 1+s",
-            "--split 1 --split 3 --disorder 2 --tlsrec 1+s --auto=torst"
+            "-T 3 --oob 1 --auto=torst --disorder 1 --auto=torst --split 1 --disorder 3 --auto=torst --fake -1 --ttl 8 --split 2",
+            "-T 3 --oob 1 --auto=torst --split 1 --oob 3 --auto=torst --disorder 2 --auto=torst --fake -1 --ttl 6 --disorder 1",
+            "-T 3 --disorder 1 --split 3 --tlsrec 1+s --auto=torst --oob 1 --tlsrec 1+s --auto=torst --fake -1 --ttl 8 --split 1",
+            "-T 3 --fake -1 --ttl 8 --disorder 1 --auto=torst --oob 1 --disorder 3 --auto=torst --split 1 --split 3 --disorder 5"
     };
 
     private static volatile LocalDpiProxyManager instance;
@@ -370,6 +370,11 @@ public final class LocalDpiProxyManager {
                 editor.apply();
 
                 ConnectionsManager.setProxySettings(true, info.settings);
+                for (int a = 0; a < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (org.telegram.messenger.UserConfig.getInstance(a).isClientActivated()) {
+                        ConnectionsManager.getInstance(a).checkConnection();
+                    }
+                }
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
             } catch (Throwable e) {
                 FileLog.e("Aether ByeDPI failed to activate Telegram proxy", e);
