@@ -5,14 +5,20 @@ This file is part of Aether, a Telegram Desktop fork.
 
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "settings.h"
 #include "ui/style/style_core_palette.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtGui/QColor>
 
+#include <deque>
 #include <mutex>
 #include <unordered_set>
 
@@ -58,6 +64,9 @@ constexpr auto kKeyConfirmCalls = std::string_view("senta_confirm_calls");
 constexpr auto kKeyEnableDpiBypass = std::string_view("senta_enable_dpi_bypass");
 constexpr auto kKeyDpiBypassPreset = std::string_view("senta_dpi_bypass_preset");
 constexpr auto kKeyDpiBypassCustomArgs = std::string_view("senta_dpi_bypass_custom_args");
+constexpr auto kKeyDpiConfigVersion = std::string_view("senta_dpi_cfg_ver");
+constexpr auto kDpiConfigVersion = 2;
+constexpr auto kLegacyDpiBypassArgs = "--split 1 --disorder 1 --tlsrec 1+s";
 constexpr auto kKeyGlowColor = std::string_view("senta_glow_color");
 constexpr auto kKeySpecColor = std::string_view("senta_spec_color");
 constexpr auto kKeyCursorColor = std::string_view("senta_cursor_color");
@@ -78,6 +87,8 @@ QString NormalizeHexColor(const QString &raw) {
 
 struct DeletedStore {
 	std::mutex mutex;
+	bool loaded = false;
+	std::deque<uint64> order;
 	std::unordered_set<uint64> ids;
 };
 
@@ -88,6 +99,48 @@ DeletedStore &GlobalDeletedStore() {
 
 uint64 PackFullMsgId(FullMsgId id) {
 	return (uint64(id.peer.value) * 11400714819323198485ULL) ^ uint64(id.msg.bare);
+}
+
+QString DeletedStoragePath() {
+	return cWorkingDir() + u"tdata/aether_deleted.json"_q;
+}
+
+void EnsureDeletedLoadedLocked(DeletedStore &store) {
+	if (store.loaded) {
+		return;
+	}
+	store.loaded = true;
+	QFile file(DeletedStoragePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(file.readAll());
+	file.close();
+	if (!doc.isArray()) {
+		return;
+	}
+	const auto arr = doc.array();
+	for (const auto &v : arr) {
+		bool ok = false;
+		const auto val = v.toString().toULongLong(&ok);
+		if (ok && store.ids.insert(val).second) {
+			store.order.push_back(val);
+		}
+	}
+}
+
+void SaveDeletedLocked(const DeletedStore &store) {
+	const auto path = DeletedStoragePath();
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	QJsonArray arr;
+	for (const auto v : store.order) {
+		arr.append(QString::number(qulonglong(v)));
+	}
+	QFile file(path);
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		file.write(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+		file.close();
+	}
 }
 
 struct State {
@@ -185,6 +238,15 @@ void EnsureLoaded(State &state) {
 	s.dpiBypassPreset = prefs.readPref<int>(kKeyDpiBypassPreset, s.dpiBypassPreset);
 	if (const auto rawArgs = prefs.readPref<QByteArray>(kKeyDpiBypassCustomArgs); !rawArgs.isEmpty()) {
 		s.dpiBypassCustomArgs = QString::fromUtf8(rawArgs);
+	}
+	if (prefs.readPref<int>(kKeyDpiConfigVersion, 0) < kDpiConfigVersion) {
+		s.enableDpiBypass = true;
+		if (s.dpiBypassCustomArgs.trimmed() == QString::fromLatin1(kLegacyDpiBypassArgs)) {
+			s.dpiBypassCustomArgs = QString::fromLatin1(kDefaultDpiBypassArgs);
+		}
+		prefs.writePref<int>(kKeyDpiConfigVersion, kDpiConfigVersion);
+		prefs.writePref<bool>(kKeyEnableDpiBypass, s.enableDpiBypass);
+		prefs.writePref<QByteArray>(kKeyDpiBypassCustomArgs, s.dpiBypassCustomArgs.toUtf8());
 	}
 	const auto readStr = [&](std::string_view key) {
 		const auto raw = prefs.readPref<QByteArray>(key);
@@ -765,12 +827,22 @@ void ApplyCustomPaletteColors() {
 void MarkMessageDeleted(FullMsgId id) {
 	auto &store = GlobalDeletedStore();
 	std::lock_guard<std::mutex> lock(store.mutex);
-	store.ids.insert(PackFullMsgId(id));
+	EnsureDeletedLoadedLocked(store);
+	const auto packed = PackFullMsgId(id);
+	if (store.ids.insert(packed).second) {
+		store.order.push_back(packed);
+		while (store.order.size() > 4000) {
+			store.ids.erase(store.order.front());
+			store.order.pop_front();
+		}
+		SaveDeletedLocked(store);
+	}
 }
 
 bool IsMessageDeleted(FullMsgId id) {
 	auto &store = GlobalDeletedStore();
 	std::lock_guard<std::mutex> lock(store.mutex);
+	EnsureDeletedLoadedLocked(store);
 	return store.ids.find(PackFullMsgId(id)) != store.ids.end();
 }
 

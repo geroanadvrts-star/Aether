@@ -25,7 +25,7 @@ enum class CursorEffect {
 	MagneticMatrix = 6,
 };
 
-inline constexpr auto kDefaultDpiBypassArgs = "--split 1 --disorder 1 --tlsrec 1+s";
+inline constexpr auto kDefaultDpiBypassArgs = "-T 3 --disorder 1 --auto=torst --oob 1 --auto=torst --split 1 --disorder 3 --auto=torst --fake -1 --ttl 8 --split 2";
 
 struct Settings {
 	bool enabled = true;
@@ -62,7 +62,7 @@ struct Settings {
 	bool saveDisappearingMedia = false;
 	bool bypassNoForwards = false;
 	bool confirmCalls = false;
-	bool enableDpiBypass = false;
+	bool enableDpiBypass = true;
 	int dpiBypassPreset = 0;
 	QString dpiBypassCustomArgs = QString::fromLatin1(kDefaultDpiBypassArgs);
 	QString glowColor;            // #RRGGBB or empty = auto

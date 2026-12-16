@@ -937,7 +937,7 @@ void BuildSettingsBox(
 
 	box->addLeftButton(rpl::single(u"Reset"_q), [=] {
 		SaveSettings(Settings{});
-		DpiProxyManager::Instance().stop();
+		DpiProxyManager::Instance().restart();
 		box->closeBox();
 	});
 	box->addButton(tr::lng_close(), [=] {

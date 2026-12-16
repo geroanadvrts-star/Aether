@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "senta/senta_helpers.h"
 #include "senta/senta_settings.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/message_bubble.h"
@@ -508,7 +509,9 @@ void BottomInfo::layoutDateText() {
 	const auto author = _data.author;
 	const auto prefix = !author.isEmpty() ? u", "_q : QString();
 	const auto deletedPrefix = (_data.flags & Data::Flag::Deleted)
-		? u"deleted · "_q
+		? (Senta::IsRussianLanguage()
+			? QString::fromUtf8("🗑 удалено · ")
+			: QString::fromUtf8("🗑 deleted · "))
 		: QString();
 	const auto timeText = Senta::CurrentSettings().showSecondsInTime
 		? _data.date.time().toString(u"HH:mm:ss"_q)

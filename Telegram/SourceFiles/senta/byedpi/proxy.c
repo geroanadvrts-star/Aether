@@ -327,44 +327,51 @@ int create_conn(struct poolhd *pool,
         struct eval *val, struct sockaddr_ina *dst, int next)
 {
     struct sockaddr_ina addr = *dst;
-    
-    if (params.baddr.sin6_family == AF_INET6) {
-        map_fix(&addr, 6);
+    int has_custom_baddr = 0;
+    if (params.baddr.sin6_family == AF_INET) {
+        has_custom_baddr = (((struct sockaddr_in *)&params.baddr)->sin_addr.s_addr != 0);
+    } else if (params.baddr.sin6_family == AF_INET6) {
+        static const unsigned char zero16[16] = {0};
+        has_custom_baddr = (memcmp(&params.baddr.sin6_addr, zero16, 16) != 0);
+    }
+    if (has_custom_baddr) {
+        if (params.baddr.sin6_family == AF_INET6) {
+            map_fix(&addr, 6);
+        } else {
+            map_fix(&addr, 0);
+        }
+        if (addr.sa.sa_family != params.baddr.sin6_family) {
+            LOG(LOG_E, "different addresses family\n");
+            return -1;
+        }
     } else {
         map_fix(&addr, 0);
-    }
-    if (addr.sa.sa_family != params.baddr.sin6_family) {
-        LOG(LOG_E, "different addresses family\n");
-        return -1;
     }
     int sfd = nb_socket(addr.sa.sa_family, SOCK_STREAM);
     if (sfd < 0) {
         uniperror("socket");  
         return -1;
     }
-    if (addr.sa.sa_family == AF_INET6) {
-        int no = 0;
-        if (setsockopt(sfd, IPPROTO_IPV6,
-                IPV6_V6ONLY, (char *)&no, sizeof(no))) {
-            uniperror("setsockopt IPV6_V6ONLY");
+    if (has_custom_baddr) {
+        if (addr.sa.sa_family == AF_INET6) {
+            int no = 0;
+            if (setsockopt(sfd, IPPROTO_IPV6,
+                    IPV6_V6ONLY, (char *)&no, sizeof(no))) {
+                uniperror("setsockopt IPV6_V6ONLY");
+                close(sfd);
+                return -1;
+            }
+        }
+        socklen_t blen = (params.baddr.sin6_family == AF_INET)
+            ? (socklen_t)sizeof(struct sockaddr_in)
+            : (socklen_t)sizeof(struct sockaddr_in6);
+        if (bind(sfd, (struct sockaddr *)&params.baddr, blen) < 0) {
+            uniperror("bind");  
             close(sfd);
             return -1;
         }
     }
-    if (bind(sfd, (struct sockaddr *)&params.baddr, 
-            sizeof(params.baddr)) < 0) {
-        uniperror("bind");  
-        close(sfd);
-        return -1;
-    }
     #ifdef __linux__
-    int syn_count = 1;
-    if (setsockopt(sfd, IPPROTO_TCP,
-            TCP_SYNCNT, (char *)&syn_count, sizeof(syn_count))) {
-        uniperror("setsockopt TCP_SYNCNT");
-        close(sfd);
-        return -1;
-    }
     #ifdef TCP_FASTOPEN_CONNECT
     int yes = 1;
     if (params.tfo && setsockopt(sfd, IPPROTO_TCP,
@@ -382,7 +389,10 @@ int create_conn(struct poolhd *pool,
         close(sfd);
         return -1;
     }
-    int status = connect(sfd, &addr.sa, sizeof(addr));
+    socklen_t alen = (addr.sa.sa_family == AF_INET)
+        ? (socklen_t)sizeof(struct sockaddr_in)
+        : (socklen_t)sizeof(struct sockaddr_in6);
+    int status = connect(sfd, &addr.sa, alen);
     if (status == 0 && params.tfo) {
         LOG(LOG_S, "TFO supported!\n");
     }
@@ -714,12 +724,14 @@ int on_tunnel_check(struct poolhd *pool, struct eval *val,
     }
     ssize_t n = recv(val->fd, buffer, bfsize, 0);
     if (n < 1) {
-        uniperror("recv");
-        switch (get_e()) {
-            case ECONNRESET:
-            case ETIMEDOUT: 
-                break;
-            default: return -1;
+        if (n < 0) {
+            uniperror("recv");
+            switch (get_e()) {
+                case ECONNRESET:
+                case ETIMEDOUT:
+                    break;
+                default: return -1;
+            }
         }
         return on_torst(pool, val);
     }

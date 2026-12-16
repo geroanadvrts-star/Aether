@@ -3396,6 +3396,8 @@ void Session::processMessagesDeleted(
 			for (const auto &item : toDestroy) {
 				Senta::MarkMessageDeleted(item->fullId());
 				requestItemTextRefresh(item);
+				requestItemResize(item);
+				requestItemRepaint(item);
 			}
 			return;
 		}
@@ -3427,6 +3429,8 @@ void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 			for (const auto &item : toDestroy) {
 				Senta::MarkMessageDeleted(item->fullId());
 				requestItemTextRefresh(item);
+				requestItemResize(item);
+				requestItemRepaint(item);
 			}
 			return;
 		}

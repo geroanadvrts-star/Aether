@@ -25,10 +25,10 @@ namespace {
 constexpr auto kLocalHost = "127.0.0.1";
 
 const char *const kPresetArgs[] = {
-	"--split 1 --disorder 1 --tlsrec 1+s",
-	"--tlsrec 1+s --split 2 --disorder 1",
-	"--split 1 --oob 1 --tlsrec 1+s",
-	"--split 1 --split 3 --disorder 2 --tlsrec 1+s --auto=torst",
+	"-T 3 --disorder 1 --auto=torst --oob 1 --auto=torst --split 1 --disorder 3 --auto=torst --fake -1 --ttl 8 --split 2",
+	"-T 3 --oob 1 --auto=torst --split 1 --oob 3 --auto=torst --disorder 2 --auto=torst --fake -1 --ttl 6 --disorder 1",
+	"-T 3 --disorder 1 --split 3 --tlsrec 1+s --auto=torst --oob 1 --tlsrec 1+s --auto=torst --fake -1 --ttl 8 --split 1",
+	"-T 3 --fake -1 --ttl 8 --disorder 1 --auto=torst --oob 1 --disorder 3 --auto=torst --split 1 --split 3 --disorder 5",
 };
 
 bool IsPortFree(int port) {
