@@ -27,15 +27,18 @@ public final class LocalDpiProxyManager {
 
     public static final String LOCAL_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 10808;
-    public static final int PRESET_BASIC = 0;
-    public static final int PRESET_MOBILE = 1;
-    public static final int PRESET_WIRED = 2;
-    public static final int PRESET_AGGRESSIVE = 3;
-    public static final int PRESET_CUSTOM = 4;
+    public static final int PRESET_BASIC = 0;      // TG-WS Auto (WSS + auto ByeDPI TLS fallback)
+    public static final int PRESET_MOBILE = 1;     // TG-WS + ByeDPI TLS (Rostelecom / Mobile)
+    public static final int PRESET_WIRED = 2;      // ByeDPI TCP (Wired ISP)
+    public static final int PRESET_AGGRESSIVE = 3; // ByeDPI TCP (Aggressive)
+    public static final int PRESET_CUSTOM = 4;     // Custom ciadpi args
+
+    private static final String TGWS_BYEDPI_TLS_ARGS =
+            "-T 3 --tlsrec 1+s --oob 1 --auto=torst --tlsrec 1+s --disorder 1 --auto=torst --fake -1 --ttl 8 --tlsrec 1+s";
 
     private static final String[] PRESET_ARGS = new String[]{
-            "-T 3 --oob 1 --auto=torst --disorder 1 --auto=torst --split 1 --disorder 3 --auto=torst --fake -1 --ttl 8 --split 2",
-            "-T 3 --oob 1 --auto=torst --split 1 --oob 3 --auto=torst --disorder 2 --auto=torst --fake -1 --ttl 6 --disorder 1",
+            TGWS_BYEDPI_TLS_ARGS,
+            TGWS_BYEDPI_TLS_ARGS,
             "-T 3 --disorder 1 --split 3 --tlsrec 1+s --auto=torst --oob 1 --tlsrec 1+s --auto=torst --fake -1 --ttl 8 --split 1",
             "-T 3 --fake -1 --ttl 8 --disorder 1 --auto=torst --oob 1 --disorder 3 --auto=torst --split 1 --split 3 --disorder 5"
     };
@@ -50,8 +53,10 @@ public final class LocalDpiProxyManager {
         return t;
     });
 
+    private final AetherTgWsProxy tgWsProxy = new AetherTgWsProxy();
     private volatile Thread proxyThread;
     private volatile int activePort = 0;
+    private volatile int byedpiInternalPort = 0;
     private volatile SharedConfig.ProxyInfo registeredProxy;
 
     private LocalDpiProxyManager() {
@@ -97,19 +102,19 @@ public final class LocalDpiProxyManager {
     public static String[] getPresetTitles(boolean ru) {
         if (ru) {
             return new String[]{
-                    "Базовый",
-                    "Мобильные операторы",
-                    "Проводной интернет",
-                    "Агрессивный",
-                    "Свой пресет"
+                    "TG-WS Авто (Рекомендуется)",
+                    "TG-WS + ByeDPI (Ростелеком / Мобильные)",
+                    "ByeDPI · Проводной интернет",
+                    "ByeDPI · Агрессивный",
+                    "Свой пресет (ciadpi)"
             };
         }
         return new String[]{
-                "Basic",
-                "Mobile carriers",
-                "Wired ISP",
-                "Aggressive",
-                "Custom preset"
+                "TG-WS Auto (Recommended)",
+                "TG-WS + ByeDPI (Rostelecom / Mobile)",
+                "ByeDPI · Wired ISP",
+                "ByeDPI · Aggressive",
+                "Custom preset (ciadpi)"
         };
     }
 
@@ -130,7 +135,10 @@ public final class LocalDpiProxyManager {
     }
 
     public boolean isRunning() {
-        return nativeLoaded && nativeIsRunning() && activePort > 0;
+        if (activePort <= 0) {
+            return false;
+        }
+        return tgWsProxy.isRunning() || (nativeLoaded && nativeIsRunning());
     }
 
     public int getActivePort() {
@@ -165,26 +173,72 @@ public final class LocalDpiProxyManager {
     }
 
     private void startInternal() {
-        if (!ensureNativeLoaded()) {
-            return;
-        }
         if (isRunning()) {
             activateTelegramProxy(activePort);
             return;
         }
+        tgWsProxy.stop();
         stopNativeOnly();
 
         SentaConfig.ensureLoaded();
+        int preset = SentaConfig.dpiBypassPreset;
+        boolean useTgWs = (preset == PRESET_BASIC || preset == PRESET_MOBILE);
+
+        if (useTgWs) {
+            int clientPort = findAvailablePort(DEFAULT_PORT);
+            if (clientPort <= 0) {
+                FileLog.e("Aether TG-WS: no free local port available");
+                return;
+            }
+            int internalPort = 0;
+            if (ensureNativeLoaded()) {
+                int candidate = findAvailablePort(clientPort + 1);
+                if (candidate > 0) {
+                    if (startNativeByedpi(candidate, TGWS_BYEDPI_TLS_ARGS)) {
+                        internalPort = candidate;
+                    }
+                }
+            }
+            byedpiInternalPort = internalPort;
+            int wsMode = (preset == PRESET_MOBILE)
+                    ? AetherTgWsProxy.MODE_WS_BYEDPI
+                    : AetherTgWsProxy.MODE_WS_AUTO;
+            if (tgWsProxy.start(clientPort, wsMode, internalPort)) {
+                activePort = clientPort;
+                activateTelegramProxy(clientPort);
+            } else {
+                FileLog.e("Aether TG-WS: failed to start local bridge on 127.0.0.1:" + clientPort);
+                stopNativeOnly();
+                activePort = 0;
+                byedpiInternalPort = 0;
+            }
+            return;
+        }
+
+        if (!ensureNativeLoaded()) {
+            return;
+        }
         int port = findAvailablePort(DEFAULT_PORT);
         if (port <= 0) {
             FileLog.e("Aether ByeDPI: no free local port available");
             return;
         }
 
-        String rawArgs = getArgsForPreset(SentaConfig.dpiBypassPreset, SentaConfig.dpiBypassCustomArgs);
-        String[] argv = buildArgv(port, rawArgs);
+        String rawArgs = getArgsForPreset(preset, SentaConfig.dpiBypassCustomArgs);
+        if (startNativeByedpi(port, rawArgs)) {
+            activePort = port;
+            byedpiInternalPort = port;
+            activateTelegramProxy(port);
+        } else {
+            FileLog.e("Aether ByeDPI: local proxy failed to bind on 127.0.0.1:" + port);
+            stopNativeOnly();
+            activePort = 0;
+            byedpiInternalPort = 0;
+        }
+    }
 
-        activePort = port;
+    private boolean startNativeByedpi(int port, String rawArgs) {
+        String[] argv = buildArgv(port, rawArgs);
         Thread worker = new Thread(() -> {
             try {
                 int code = nativeStart(argv);
@@ -200,20 +254,20 @@ public final class LocalDpiProxyManager {
         worker.start();
 
         if (waitForSocketReady(port, worker, 1500)) {
-            activateTelegramProxy(port);
-        } else {
-            FileLog.e("Aether ByeDPI: local proxy failed to bind on 127.0.0.1:" + port);
-            stopNativeOnly();
-            activePort = 0;
+            return true;
         }
+        stopNativeOnly();
+        return false;
     }
 
     private void stopInternal(boolean disableProxy) {
+        tgWsProxy.stop();
         stopNativeOnly();
         if (disableProxy) {
             disableTelegramProxyIfLocal();
         }
         activePort = 0;
+        byedpiInternalPort = 0;
     }
 
     private void stopNativeOnly() {
